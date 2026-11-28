@@ -1,4 +1,3 @@
-
 import { supabase } from "./supabase.js";
 
 // ==========================================
@@ -34,13 +33,110 @@ let playerCoins = 0;
 let openingPack = false;
 
 // ==========================================
-// BOOSTER SHOP DESIGN
+// HTML ESCAPING
+// ==========================================
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => {
+    const replacements = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    };
+
+    return replacements[character];
+  });
+}
+
+// ==========================================
+// WALLET DISPLAY
+// ==========================================
+
+function updateWalletDisplay() {
+  const coinElements = document.querySelectorAll(
+    "[data-wallet-coins], #wallet-coins, #coin-balance"
+  );
+
+  coinElements.forEach(element => {
+    element.textContent = playerCoins;
+  });
+
+  const button = document.getElementById("open-pack-button");
+
+  if (button && !openingPack) {
+    button.disabled = playerCoins < 100;
+    button.textContent = playerCoins >= 100
+      ? "OPEN PACK · 100 🪙"
+      : "NOT ENOUGH COINS";
+  }
+}
+
+async function loadWallet() {
+  if (!currentUserId) return;
+
+  const coinElements = document.querySelectorAll(
+    "[data-wallet-coins], #wallet-coins, #coin-balance"
+  );
+
+  coinElements.forEach(element => {
+    element.textContent = "Loading...";
+  });
+
+  const button = document.getElementById("open-pack-button");
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "LOADING...";
+  }
+
+  const { data, error } = await supabase.rpc(
+    "get_or_create_wallet"
+  );
+
+  if (error) {
+    console.error("Wallet error:", error);
+
+    coinElements.forEach(element => {
+      element.textContent = "--";
+    });
+
+    if (button) {
+      button.disabled = true;
+      button.textContent = "WALLET ERROR";
+    }
+
+    return;
+  }
+
+  // The SQL function returns an integer.
+  // This also handles an object response if the function changes later.
+  const balance = Number(
+    typeof data === "object" && data !== null
+      ? data.coins
+      : data
+  );
+
+  if (!Number.isFinite(balance)) {
+    console.error("Unexpected wallet response:", data);
+    return;
+  }
+
+  playerCoins = balance;
+  updateWalletDisplay();
+}
+
+// ==========================================
+// BOOSTER PACK SHOP
 // ==========================================
 
 function addPackShop() {
   const homePage = document.getElementById("page-home");
 
-  if (!homePage || document.getElementById("pack-shop")) return;
+  if (!homePage || document.getElementById("pack-shop")) {
+    return;
+  }
 
   const styles = document.createElement("style");
 
@@ -181,6 +277,7 @@ function addPackShop() {
       color:#ff6b72;
       margin-top:12px;
       text-align:center;
+      overflow-wrap:anywhere;
     }
 
     .pack-results {
@@ -276,7 +373,7 @@ function addPackShop() {
         </div>
 
         <div class="coin-display">
-          🪙 <span id="wallet-coins">Loading...</span> COINS
+          🪙 <span data-wallet-coins>Loading...</span> COINS
         </div>
       </div>
 
@@ -327,76 +424,8 @@ function addPackShop() {
 }
 
 // ==========================================
-// WALLET
+// DISPLAY PACK REWARDS
 // ==========================================
-
-function updateWalletDisplay() {
-  const coinElement = document.getElementById("wallet-coins");
-  const button = document.getElementById("open-pack-button");
-
-  if (coinElement) {
-    coinElement.textContent = playerCoins;
-  }
-
-  if (button && !openingPack) {
-    button.disabled = playerCoins < 100;
-
-    button.textContent =
-      playerCoins >= 100
-        ? "OPEN PACK · 100 🪙"
-        : "NOT ENOUGH COINS";
-  }
-}
-
-async function loadWallet() {
-  if (!currentUserId) return;
-
-  const button = document.getElementById("open-pack-button");
-
-  if (button) {
-    button.disabled = true;
-    button.textContent = "LOADING...";
-  }
-
-  const { data, error } = await supabase.rpc(
-    "get_or_create_wallet"
-  );
-
-  if (error) {
-    console.error("Wallet loading error:", error);
-
-    const message = document.getElementById("pack-error-message");
-
-    if (message) {
-      message.textContent =
-        "Could not load your wallet. Please refresh.";
-    }
-
-    return;
-  }
-
-  playerCoins = Number(data);
-
-  updateWalletDisplay();
-}
-
-// ==========================================
-// OPEN BOOSTER PACK
-// ==========================================
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, character => {
-    const replacements = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    };
-
-    return replacements[character];
-  });
-}
 
 function displayPackRewards(cards) {
   const results = document.getElementById("pack-results");
@@ -419,7 +448,6 @@ function displayPackRewards(cards) {
         </div>
 
         <strong>${escapeHTML(card.name)}</strong>
-
         <small>${escapeHTML(card.rarity)}</small>
 
         <div class="muted">
@@ -430,11 +458,16 @@ function displayPackRewards(cards) {
   }).join("");
 
   results.classList.add("show");
+
   results.scrollIntoView({
     behavior: "smooth",
     block: "nearest"
   });
 }
+
+// ==========================================
+// OPEN PACK
+// ==========================================
 
 async function openPack() {
   if (openingPack || playerCoins < 100) return;
@@ -449,23 +482,29 @@ async function openPack() {
   button.textContent = "OPENING PACK...";
 
   errorMessage.textContent = "";
-
   results.classList.remove("show");
 
   document.getElementById("pack-rewards-grid").innerHTML = "";
 
   try {
-    const { data, error } = await supabase.rpc(
-      "open_card_pack"
-    );
+    const { data, error } = await supabase.rpc("open_card_pack");
 
     if (error) throw error;
 
-    if (!data || !data.success || !Array.isArray(data.cards)) {
-      throw new Error("The pack response was invalid.");
+    if (!data || data.success !== true || !Array.isArray(data.cards)) {
+      console.error("Unexpected pack response:", data);
+      throw new Error("The pack response was not in the expected format.");
+    }
+
+    if (data.cards.length !== 5) {
+      throw new Error("The pack did not return five cards.");
     }
 
     playerCoins = Number(data.coins);
+
+    if (!Number.isFinite(playerCoins)) {
+      throw new Error("The returned wallet balance was invalid.");
+    }
 
     updateWalletDisplay();
 
@@ -479,7 +518,7 @@ async function openPack() {
     errorMessage.textContent =
       error.message || "Could not open pack.";
 
-    // Reload actual balance in case the server rejected the purchase.
+    // Re-fetch the actual balance from Supabase.
     await loadWallet();
 
   } finally {
@@ -558,13 +597,8 @@ function showPage(pageName) {
     selectedPage.classList.remove("hidden");
   }
 
-  if (pageName === "cards") {
-    renderCards();
-  }
-
-  if (pageName === "collection") {
-    renderCollection();
-  }
+  if (pageName === "cards") renderCards();
+  if (pageName === "collection") renderCollection();
 }
 
 // ==========================================
@@ -572,8 +606,7 @@ function showPage(pageName) {
 // ==========================================
 
 async function showDashboard(user) {
-  if (!user) return;
-  if (currentUserId === user.id) return;
+  if (!user || currentUserId === user.id) return;
 
   currentUserId = user.id;
 
@@ -589,9 +622,7 @@ async function showDashboard(user) {
 
   const { data: sessionData } = await supabase.auth.getSession();
 
-  if (sessionData.session?.user?.id !== user.id) {
-    return;
-  }
+  if (sessionData.session?.user?.id !== user.id) return;
 
   const username =
     profile?.username ||
@@ -614,7 +645,6 @@ async function showDashboard(user) {
   dashboard.classList.remove("hidden");
 
   addPackShop();
-
   showPage("home");
 
   await loadCards();
@@ -691,7 +721,7 @@ function cardArt(card) {
 }
 
 function createCardHTML(card) {
-  const categoryClass = card.category.toLowerCase();
+  const categoryClass = String(card.category || "").toLowerCase();
 
   const powerText =
     card.category === "Boss"
@@ -702,7 +732,7 @@ function createCardHTML(card) {
 
   return `
     <article
-      class="game-card ${categoryClass}"
+      class="game-card ${escapeHTML(categoryClass)}"
       data-card-id="${escapeHTML(card.id)}"
       tabindex="0"
       role="button"
@@ -736,8 +766,8 @@ function renderCards() {
       card.category === activeFilter;
 
     const matchesSearch =
-      card.name.toLowerCase().includes(searchTerm) ||
-      card.card_code.toLowerCase().includes(searchTerm);
+      String(card.name).toLowerCase().includes(searchTerm) ||
+      String(card.card_code).toLowerCase().includes(searchTerm);
 
     return matchesCategory && matchesSearch;
   });
@@ -934,7 +964,7 @@ cardGrid.addEventListener("click", event => {
   if (!cardElement) return;
 
   const card = allCards.find(
-    item => item.id === cardElement.dataset.cardId
+    item => String(item.id) === cardElement.dataset.cardId
   );
 
   openCardDetails(card);
@@ -945,7 +975,7 @@ collectionGrid.addEventListener("click", event => {
   if (!cardElement) return;
 
   const card = allCards.find(
-    item => item.id === cardElement.dataset.cardId
+    item => String(item.id) === cardElement.dataset.cardId
   );
 
   openCardDetails(card);
@@ -1031,7 +1061,6 @@ authForm.addEventListener("submit", async event => {
       }
 
       showMessage("Account created successfully!");
-
       await showDashboard(data.user);
 
     } else {
