@@ -1,1 +1,66 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Blammo TCG V2</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#">BLAMMO <span>TCG</span></a>
+    <div id="header-status">PLAYER ARENA</div>
+  </header>
+
+  <main>
+    <section id="auth-screen" class="auth-layout">
+      <div class="hero">
+        <div class="eyebrow">THE BATTLE BEGINS HERE</div>
+        <h1>BUILD YOUR DECK.<br><span>MAKE YOUR MOVE.</span></h1>
+        <p>Collect powerful cards, create your ultimate deck and battle your way to the top.</p>
+      </div>
+
+      <div class="auth-card">
+        <div class="auth-tabs">
+          <button id="login-tab" class="auth-tab active">LOG IN</button>
+          <button id="signup-tab" class="auth-tab">CREATE ACCOUNT</button>
+        </div>
+
+        <div id="auth-heading">
+          <h2>Welcome back</h2>
+          <p>Enter your player details to continue.</p>
+        </div>
+
+        <form id="auth-form">
+          <label for="username">USERNAME</label>
+          <input id="username" type="text" minlength="3" maxlength="16" required>
+
+          <label for="password">PASSWORD</label>
+          <input id="password" type="password" minlength="8" required>
+
+          <button id="auth-submit" class="primary-button" type="submit">LOG IN</button>
+        </form>
+
+        <div id="auth-message" class="message"></div>
+      </div>
+    </section>
+
+    <section id="dashboard" class="dashboard hidden">
+      <h1>WELCOME, <span id="player-name">PLAYER</span></h1>
+      <button id="logout-button" class="secondary-button">LOG OUT</button>
+      <div class="dashboard-grid">
+        <article class="feature-card"><h2>Battle Arena</h2><p>Coming soon</p></article>
+        <article class="feature-card"><h2>My Collection</h2><p>Coming soon</p></article>
+        <article class="feature-card"><h2>Deck Builder</h2><p>Coming soon</p></article>
+        <article class="feature-card"><h2>Card Packs</h2><p>Coming soon</p></article>
+      </div>
+      <p>Your player ID: <span id="player-id"></span></p>
+    </section>
+  </main>
+
+  <footer>BLAMMO TCG • V2.0</footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
+
