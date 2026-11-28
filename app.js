@@ -36,8 +36,12 @@ let playerCoins = 0;
 let openingPack = false;
 
 // ==========================================
-// HTML ESCAPING
+// GENERAL HELPERS
 // ==========================================
+
+function wait(milliseconds) {
+  return new Promise(resolve => setTimeout(resolve, milliseconds));
+}
 
 function escapeHTML(value) {
   return String(value ?? "").replace(/[&<>"']/g, character => {
@@ -51,6 +55,20 @@ function escapeHTML(value) {
 
     return replacements[character];
   });
+}
+
+function getRarityClass(rarity) {
+  const value = String(rarity || "common").toLowerCase();
+
+  const allowed = [
+    "common",
+    "uncommon",
+    "rare",
+    "epic",
+    "legendary"
+  ];
+
+  return allowed.includes(value) ? value : "common";
 }
 
 // ==========================================
@@ -126,48 +144,172 @@ async function loadWallet() {
 }
 
 // ==========================================
+// PACK ANIMATION RESET
+// ==========================================
+
+function resetPackAnimation() {
+  const pack = document.getElementById("booster-pack");
+  const packArea = document.querySelector(".pack-art-area");
+
+  if (pack) {
+    pack.classList.remove("opening", "opened", "pack-open-animation", "pack-opened");
+
+    // Restart CSS animations cleanly.
+    void pack.offsetWidth;
+  }
+
+  if (packArea) {
+    packArea.classList.remove("pack-flash");
+  }
+}
+
+// ==========================================
+// CINEMATIC PACK ANIMATION
+// ==========================================
+
+async function playPackOpeningAnimation() {
+  const pack = document.getElementById("booster-pack");
+  const packArea = document.querySelector(".pack-art-area");
+
+  if (!pack) {
+    console.warn("Booster pack element not found.");
+    return;
+  }
+
+  resetPackAnimation();
+
+  // Phase 1: the pack begins shaking.
+  pack.classList.add("opening");
+
+  await wait(1350);
+
+  // Phase 2: the pack tears open and flashes.
+  if (packArea) {
+    packArea.classList.add("pack-flash");
+  }
+
+  pack.classList.add("opened");
+
+  await wait(500);
+
+  // The pack has now disappeared.
+}
+
+// ==========================================
 // DISPLAY PACK REWARDS
 // ==========================================
 
-function displayPackRewards(cards) {
+async function displayPackRewards(cards) {
   const results = document.getElementById("pack-results");
   const grid = document.getElementById("pack-rewards-grid");
+  const packMessage = document.getElementById("pack-message");
 
   if (!results || !grid) {
     console.error("Pack results elements are missing from index.html.");
     return;
   }
 
+  // Build all five cards, but keep them hidden initially.
   grid.innerHTML = cards.map((card, index) => {
+    const rarity = getRarityClass(card.rarity);
+
     const art = card.image_url
       ? `<img src="${escapeHTML(card.image_url)}" alt="${escapeHTML(card.name)}">`
-      : `<span>✦</span>`;
+      : `<span class="card-placeholder">${escapeHTML(
+          String(card.name || "?").charAt(0).toUpperCase()
+        )}</span>`;
+
+    const powerText =
+      card.category === "Boss"
+        ? `${card.boss_hp ?? 6} HP`
+        : card.category === "Tool"
+          ? "TOOL"
+          : `${card.power ?? 0} POWER`;
 
     return `
       <div
-        class="pack-reward"
-        style="animation-delay:${index * 0.35}s"
+        class="revealed-card rarity-${rarity}"
+        data-reveal-index="${index}"
       >
-        <div class="pack-reward-art">
-          ${art}
-        </div>
+        <div class="revealed-card-inner">
 
-        <strong>${escapeHTML(card.name)}</strong>
-        <small>${escapeHTML(card.rarity)}</small>
+          <div class="revealed-card-top">
+            <span>${escapeHTML(card.category)}</span>
+            <span>${escapeHTML(card.card_code || "")}</span>
+          </div>
 
-        <div class="muted">
-          ${escapeHTML(card.category)}
+          <div class="revealed-card-art">
+            ${art}
+          </div>
+
+          <div class="revealed-card-name">
+            ${escapeHTML(card.name)}
+          </div>
+
+          <span class="rarity-label ${rarity}">
+            ${escapeHTML(card.rarity || "Common")}
+          </span>
+
+          <div class="revealed-card-bottom">
+            ${escapeHTML(powerText)}
+          </div>
+
         </div>
       </div>
     `;
   }).join("");
 
+  // Show the results section.
+  results.classList.remove("hidden");
   results.classList.add("show");
+
+  if (packMessage) {
+    packMessage.textContent = "Your cards are being revealed...";
+  }
 
   results.scrollIntoView({
     behavior: "smooth",
     block: "nearest"
   });
+
+  await wait(350);
+
+  // Reveal each card individually.
+  const revealedCards = grid.querySelectorAll(".revealed-card");
+
+  for (let index = 0; index < revealedCards.length; index++) {
+    const card = revealedCards[index];
+
+    // Reveal the next card.
+    card.classList.add("revealed");
+
+    const rarity = getRarityClass(
+      cards[index]?.rarity
+    );
+
+    // Give special cards a little extra reveal time.
+    if (rarity === "legendary") {
+      if (packMessage) {
+        packMessage.textContent = "✦ LEGENDARY CARD! ✦";
+      }
+
+      await wait(1450);
+
+    } else if (rarity === "epic") {
+      if (packMessage) {
+        packMessage.textContent = "EPIC CARD DISCOVERED!";
+      }
+
+      await wait(1100);
+
+    } else {
+      await wait(750);
+    }
+  }
+
+  if (packMessage) {
+    packMessage.textContent = "PACK OPENED! Your new cards are in your collection.";
+  }
 }
 
 // ==========================================
@@ -182,10 +324,12 @@ async function openPack() {
   const errorMessage = document.getElementById("pack-error-message");
   const results = document.getElementById("pack-results");
   const rewardsGrid = document.getElementById("pack-rewards-grid");
+  const packMessage = document.getElementById("pack-message");
 
   if (!errorMessage || !results || !rewardsGrid) {
     console.error("Pack shop elements are missing from index.html.");
     openingPack = false;
+    updateWalletDisplay();
     return;
   }
 
@@ -195,10 +339,21 @@ async function openPack() {
   }
 
   errorMessage.textContent = "";
+  errorMessage.classList.remove("error");
+
+  // Hide the previous pack results.
+  results.classList.add("hidden");
   results.classList.remove("show");
   rewardsGrid.innerHTML = "";
 
+  resetPackAnimation();
+
+  if (packMessage) {
+    packMessage.textContent = "Preparing your pack...";
+  }
+
   try {
+    // First, securely open the pack through Supabase.
     const { data, error } = await supabase.rpc("open_card_pack");
 
     if (error) throw error;
@@ -212,16 +367,27 @@ async function openPack() {
       throw new Error("The pack did not return five cards.");
     }
 
-    playerCoins = Number(data.coins);
+    const newBalance = Number(data.coins);
 
-    if (!Number.isFinite(playerCoins)) {
+    if (!Number.isFinite(newBalance)) {
       throw new Error("The returned wallet balance was invalid.");
     }
 
+    // Update the wallet after the successful purchase.
+    playerCoins = newBalance;
     updateWalletDisplay();
 
-    displayPackRewards(data.cards);
+    // Now play the pack animation.
+    if (packMessage) {
+      packMessage.textContent = "Something special is inside...";
+    }
 
+    await playPackOpeningAnimation();
+
+    // Reveal the five cards one by one.
+    await displayPackRewards(data.cards);
+
+    // Refresh the collection after the cards have been revealed.
     await loadCollection();
 
   } catch (error) {
@@ -229,6 +395,12 @@ async function openPack() {
 
     errorMessage.textContent =
       error.message || "Could not open pack.";
+
+    errorMessage.classList.add("error");
+
+    if (packMessage) {
+      packMessage.textContent = "Something went wrong. Please try again.";
+    }
 
     await loadWallet();
 
@@ -636,8 +808,6 @@ function renderCollection() {
 // ==========================================
 // EVENT LISTENERS
 // ==========================================
-
-// PACK BUTTON — CONNECT TO EXISTING HTML BUTTON
 
 if (openPackButton) {
   openPackButton.addEventListener("click", openPack);
