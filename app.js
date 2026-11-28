@@ -1,5 +1,5 @@
 import { supabase } from "./supabase.js";
-import "./practice.js";
+
 // ==========================================
 // ELEMENTS
 // ==========================================
