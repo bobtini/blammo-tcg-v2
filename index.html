@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -330,7 +331,11 @@
                 <strong>◈ 100 COINS</strong>
               </div>
 
-              <button id="open-pack-button" class="open-pack-button">
+              <button
+                id="open-pack-button"
+                class="open-pack-button"
+                type="button"
+              >
                 OPEN PACK <span>→</span>
               </button>
             </div>
@@ -338,6 +343,14 @@
             <div id="pack-message" class="pack-message" aria-live="polite">
               Ready to discover your cards?
             </div>
+
+            <!-- ERROR MESSAGE USED BY app.js -->
+            <div
+              id="pack-error-message"
+              class="message"
+              role="alert"
+              aria-live="polite"
+            ></div>
           </div>
         </div>
 
@@ -389,12 +402,19 @@
           <div class="reveal-heading">
             <div class="eyebrow">YOUR NEW CARDS</div>
             <h2>PACK OPENED!</h2>
-            <p class="muted">Your new cards have been added to your collection.</p>
+            <p class="muted">
+              Your new cards have been added to your collection.
+            </p>
           </div>
 
-          <div id="revealed-cards" class="revealed-cards"></div>
+          <!-- ID EXPECTED BY app.js -->
+          <div id="pack-rewards-grid" class="revealed-cards"></div>
 
-          <button id="collection-after-pack" class="secondary-button">
+          <button
+            id="collection-after-pack"
+            class="secondary-button"
+            type="button"
+          >
             VIEW MY COLLECTION
           </button>
         </div>
