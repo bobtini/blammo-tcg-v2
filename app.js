@@ -154,7 +154,6 @@ function resetPackAnimation() {
   if (pack) {
     pack.classList.remove("opening", "opened", "pack-open-animation", "pack-opened");
 
-    // Restart CSS animations cleanly.
     void pack.offsetWidth;
   }
 
@@ -178,12 +177,10 @@ async function playPackOpeningAnimation() {
 
   resetPackAnimation();
 
-  // Phase 1: the pack begins shaking.
   pack.classList.add("opening");
 
   await wait(1350);
 
-  // Phase 2: the pack tears open and flashes.
   if (packArea) {
     packArea.classList.add("pack-flash");
   }
@@ -191,8 +188,6 @@ async function playPackOpeningAnimation() {
   pack.classList.add("opened");
 
   await wait(500);
-
-  // The pack has now disappeared.
 }
 
 // ==========================================
@@ -209,7 +204,6 @@ async function displayPackRewards(cards) {
     return;
   }
 
-  // Build all five cards, but keep them hidden initially.
   grid.innerHTML = cards.map((card, index) => {
     const rarity = getRarityClass(card.rarity);
 
@@ -259,7 +253,6 @@ async function displayPackRewards(cards) {
     `;
   }).join("");
 
-  // Show the results section.
   results.classList.remove("hidden");
   results.classList.add("show");
 
@@ -274,20 +267,17 @@ async function displayPackRewards(cards) {
 
   await wait(350);
 
-  // Reveal each card individually.
   const revealedCards = grid.querySelectorAll(".revealed-card");
 
   for (let index = 0; index < revealedCards.length; index++) {
     const card = revealedCards[index];
 
-    // Reveal the next card.
     card.classList.add("revealed");
 
     const rarity = getRarityClass(
       cards[index]?.rarity
     );
 
-    // Give special cards a little extra reveal time.
     if (rarity === "legendary") {
       if (packMessage) {
         packMessage.textContent = "✦ LEGENDARY CARD! ✦";
@@ -341,7 +331,6 @@ async function openPack() {
   errorMessage.textContent = "";
   errorMessage.classList.remove("error");
 
-  // Hide the previous pack results.
   results.classList.add("hidden");
   results.classList.remove("show");
   rewardsGrid.innerHTML = "";
@@ -353,7 +342,6 @@ async function openPack() {
   }
 
   try {
-    // First, securely open the pack through Supabase.
     const { data, error } = await supabase.rpc("open_card_pack");
 
     if (error) throw error;
@@ -373,21 +361,17 @@ async function openPack() {
       throw new Error("The returned wallet balance was invalid.");
     }
 
-    // Update the wallet after the successful purchase.
     playerCoins = newBalance;
     updateWalletDisplay();
 
-    // Now play the pack animation.
     if (packMessage) {
       packMessage.textContent = "Something special is inside...";
     }
 
     await playPackOpeningAnimation();
 
-    // Reveal the five cards one by one.
     await displayPackRewards(data.cards);
 
-    // Refresh the collection after the cards have been revealed.
     await loadCollection();
 
   } catch (error) {
@@ -607,6 +591,10 @@ function cardArt(card) {
 function createCardHTML(card) {
   const categoryClass = String(card.category || "").toLowerCase();
 
+  const rarity = getRarityClass(card.rarity);
+
+  const rarityName = rarity.charAt(0).toUpperCase() + rarity.slice(1);
+
   const powerText =
     card.category === "Boss"
       ? `${card.boss_hp ?? 6} HP`
@@ -620,7 +608,7 @@ function createCardHTML(card) {
       data-card-id="${escapeHTML(card.id)}"
       tabindex="0"
       role="button"
-      aria-label="View ${escapeHTML(card.name)}"
+      aria-label="View ${escapeHTML(card.name)}, ${escapeHTML(rarityName)} rarity"
     >
       <div class="card-topline">
         <span class="card-category">${escapeHTML(card.category)}</span>
@@ -632,6 +620,10 @@ function createCardHTML(card) {
       </div>
 
       <div class="card-name">${escapeHTML(card.name)}</div>
+
+      <span class="card-rarity rarity-${rarity}">
+        ${escapeHTML(rarityName)}
+      </span>
 
       <div class="card-bottom">
         <span class="card-power">${powerText}</span>
@@ -689,6 +681,9 @@ function openCardDetails(card) {
         ? "No power"
         : `${card.power ?? 0} power`;
 
+  const rarity = getRarityClass(card.rarity);
+  const rarityName = rarity.charAt(0).toUpperCase() + rarity.slice(1);
+
   const ability =
     card.ability && card.ability.toLowerCase() !== "none"
       ? card.ability
@@ -706,6 +701,10 @@ function openCardDetails(card) {
     </div>
 
     <h2>${escapeHTML(card.name)}</h2>
+
+    <span class="card-rarity rarity-${rarity}">
+      ${escapeHTML(rarityName)}
+    </span>
 
     <div class="modal-stats">
       <div>
