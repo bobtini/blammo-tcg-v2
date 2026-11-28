@@ -15,6 +15,7 @@
     <a class="brand" href="#" id="brand-home">
       BLAMMO<span>TCG</span>
     </a>
+
     <div class="connection">
       <span class="connection-dot"></span>
       <span id="header-status">PLAYER ARENA</span>
@@ -43,8 +44,8 @@
             <span>ORIGINAL CARDS</span>
           </div>
           <div>
-            <strong>3</strong>
-            <span>CLASS TYPES</span>
+            <strong>5</strong>
+            <span>RARITY LEVELS</span>
           </div>
           <div>
             <strong>6</strong>
@@ -114,15 +115,26 @@
           <p class="muted">Your Blammo journey starts here.</p>
         </div>
 
-        <button id="logout-button" class="secondary-button">
-          LOG OUT
-        </button>
+        <div class="welcome-actions">
+          <div class="wallet-chip">
+            <span class="coin-icon">◈</span>
+            <div>
+              <small>YOUR COINS</small>
+              <strong id="coin-balance">500</strong>
+            </div>
+          </div>
+
+          <button id="logout-button" class="secondary-button">
+            LOG OUT
+          </button>
+        </div>
       </div>
 
       <nav class="main-nav">
         <button class="nav-button active" data-page="home">OVERVIEW</button>
         <button class="nav-button" data-page="cards">CARD LIBRARY</button>
         <button class="nav-button" data-page="collection">MY COLLECTION</button>
+        <button class="nav-button pack-nav-button" data-page="packs">✦ PACKS</button>
       </nav>
 
       <!-- OVERVIEW PAGE -->
@@ -135,9 +147,16 @@
               Build your collection, discover cards and prepare
               for your next battle.
             </p>
-            <button class="primary-button small-button" data-goto="cards">
-              EXPLORE CARDS
-            </button>
+
+            <div class="banner-buttons">
+              <button class="primary-button small-button" data-goto="cards">
+                EXPLORE CARDS
+              </button>
+
+              <button class="secondary-button small-button" data-goto="packs">
+                OPEN PACKS
+              </button>
+            </div>
           </div>
 
           <div class="banner-symbol">B</div>
@@ -257,6 +276,136 @@
         </div>
       </div>
 
+      <!-- PACKS PAGE -->
+      <div id="page-packs" class="page hidden">
+
+        <div class="section-heading pack-heading">
+          <div>
+            <div class="eyebrow">YOUR NEXT BIG PULL</div>
+            <h2>BLAMMO BOOSTER PACKS</h2>
+            <p class="muted">
+              Five cards. One pack. What will you discover?
+            </p>
+          </div>
+
+          <div class="pack-wallet">
+            <span>YOUR BALANCE</span>
+            <strong>◈ <span id="pack-coin-balance">500</span></strong>
+          </div>
+        </div>
+
+        <div class="pack-shop">
+          <div class="pack-art-area">
+            <div class="pack-spark spark-one">✦</div>
+            <div class="pack-spark spark-two">✧</div>
+            <div class="pack-spark spark-three">✦</div>
+
+            <div id="booster-pack" class="booster-pack">
+              <div class="pack-shine"></div>
+              <div class="pack-top">BLAMMO TCG</div>
+              <div class="pack-emblem">B</div>
+              <div class="pack-title">BOOSTER</div>
+              <div class="pack-subtitle">COLLECT • BATTLE • WIN</div>
+              <div class="pack-bottom">5 CARDS INSIDE</div>
+            </div>
+          </div>
+
+          <div class="pack-information">
+            <div class="eyebrow">THE ORIGINAL BLAMMO PACK</div>
+            <h3>THE BATTLE BEGINS HERE.</h3>
+            <p>
+              Discover five random cards from the Blammo universe.
+              You could find anything from a Common to a Legendary!
+            </p>
+
+            <div class="pack-features">
+              <div><span>✦</span> 5 random cards</div>
+              <div><span>✦</span> All 5 rarity levels</div>
+              <div><span>✦</span> Cards added to your collection</div>
+            </div>
+
+            <div class="pack-price-row">
+              <div>
+                <span>PACK PRICE</span>
+                <strong>◈ 100 COINS</strong>
+              </div>
+
+              <button id="open-pack-button" class="open-pack-button">
+                OPEN PACK <span>→</span>
+              </button>
+            </div>
+
+            <div id="pack-message" class="pack-message" aria-live="polite">
+              Ready to discover your cards?
+            </div>
+          </div>
+        </div>
+
+        <!-- RARITY ODDS -->
+        <div class="rarity-section">
+          <div class="section-heading">
+            <div>
+              <div class="eyebrow">KNOW YOUR ODDS</div>
+              <h2>PACK RARITIES</h2>
+              <p class="muted">Chance of each rarity for every card.</p>
+            </div>
+          </div>
+
+          <div class="rarity-odds">
+            <div class="odds-item common">
+              <span class="rarity-gem">●</span>
+              <strong>COMMON</strong>
+              <b>50%</b>
+            </div>
+
+            <div class="odds-item uncommon">
+              <span class="rarity-gem">●</span>
+              <strong>UNCOMMON</strong>
+              <b>25%</b>
+            </div>
+
+            <div class="odds-item rare">
+              <span class="rarity-gem">●</span>
+              <strong>RARE</strong>
+              <b>15%</b>
+            </div>
+
+            <div class="odds-item epic">
+              <span class="rarity-gem">●</span>
+              <strong>EPIC</strong>
+              <b>8%</b>
+            </div>
+
+            <div class="odds-item legendary">
+              <span class="rarity-gem">●</span>
+              <strong>LEGENDARY</strong>
+              <b>2%</b>
+            </div>
+          </div>
+        </div>
+
+        <!-- CARD REVEALS -->
+        <div id="pack-results" class="pack-results hidden">
+          <div class="reveal-heading">
+            <div class="eyebrow">YOUR NEW CARDS</div>
+            <h2>PACK OPENED!</h2>
+            <p class="muted">Your new cards have been added to your collection.</p>
+          </div>
+
+          <div id="revealed-cards" class="revealed-cards"></div>
+
+          <button id="collection-after-pack" class="secondary-button">
+            VIEW MY COLLECTION
+          </button>
+        </div>
+
+        <div class="pack-footnote">
+          Coins are currently a starter balance. Match rewards will be
+          connected when the battle system is added.
+        </div>
+
+      </div>
+
     </section>
   </main>
 
@@ -271,7 +420,7 @@
   </div>
 
   <footer>
-    BLAMMO TCG <span>•</span> VERSION 2.0
+    BLAMMO TCG <span>•</span> VERSION 2.1
   </footer>
 
   <script type="module" src="app.js"></script>
