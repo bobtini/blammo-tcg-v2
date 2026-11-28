@@ -3,78 +3,110 @@ import { supabase } from "./supabase.js";
 
 // ==========================================
 // BLAMMO TCG - PRACTICE MODE
-// 30 CARD DECKS / PRIVATE ROOMS
 // ==========================================
 
-let currentUser = null;
-let practiceCards = [];
-let currentRoomId = null;
-let currentRoom = null;
-let selectedDeck = {};
-let selectedCategory = "All";
-let searchTerm = "";
-let pollTimer = null;
-let lastRoomSignature = "";
-
-const MAX_DECK_SIZE = 30;
+const DECK_SIZE = 30;
 const MAX_COPIES = 4;
+const REFRESH_INTERVAL = 2500;
+
+let currentUser = null;
+let currentRoomId = null;
+let currentRoomCode = null;
+let selectedDeck = {};
+let practiceCards = [];
+let roomRefreshInterval = null;
+let practiceInitialised = false;
 
 // ==========================================
 // HELPERS
 // ==========================================
 
+function getElement(id) {
+  return document.getElementById(id);
+}
+
+function showError(message) {
+  const errorBox = getElement("practice-error");
+
+  if (errorBox) {
+    errorBox.textContent = message;
+    errorBox.style.display = "block";
+  }
+
+  console.error("PRACTICE ERROR:", message);
+}
+
+function clearError() {
+  const errorBox = getElement("practice-error");
+
+  if (errorBox) {
+    errorBox.textContent = "";
+    errorBox.style.display = "none";
+  }
+}
+
+function showMessage(message) {
+  const messageBox = getElement("practice-message");
+
+  if (messageBox) {
+    messageBox.textContent = message;
+    messageBox.style.display = "block";
+  }
+}
+
+function hideMessage() {
+  const messageBox = getElement("practice-message");
+
+  if (messageBox) {
+    messageBox.style.display = "none";
+  }
+}
+
 function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, character => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[character]);
+  return String(value ?? "").replace(/[&<>"']/g, character => {
+    const replacements = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    };
+
+    return replacements[character];
+  });
 }
 
 function getDeckCount() {
   return Object.values(selectedDeck).reduce(
-    (total, quantity) => total + quantity,
+    (total, count) => total + count,
     0
   );
 }
 
-function getSelectedCardIds() {
-  return Object.entries(selectedDeck).flatMap(
-    ([id, quantity]) => Array(quantity).fill(id)
-  );
+function getCardCount(cardId) {
+  return selectedDeck[cardId] || 0;
 }
 
-function getCardById(id) {
-  return practiceCards.find(card => String(card.id) === String(id));
-}
-
-function showError(message) {
-  const element = document.getElementById("practice-error");
-
-  if (element) {
-    element.textContent = message;
-    element.classList.remove("practice-hidden");
-  } else {
-    alert(message);
+function stopRoomRefresh() {
+  if (roomRefreshInterval) {
+    clearInterval(roomRefreshInterval);
+    roomRefreshInterval = null;
   }
 }
 
-function clearError() {
-  const element = document.getElementById("practice-error");
-
-  if (element) {
-    element.textContent = "";
-    element.classList.add("practice-hidden");
-  }
-}
+// ==========================================
+// LOGIN
+// ==========================================
 
 async function getCurrentUser() {
   const { data, error } = await supabase.auth.getUser();
 
-  if (error || !data.user) {
-    throw new Error("Please log in before entering Practice Mode.");
+  if (error) {
+    throw error;
+  }
+
+  if (!data.user) {
+    throw new Error("Please log in before using Practice Mode.");
   }
 
   currentUser = data.user;
@@ -86,7 +118,7 @@ async function getCurrentUser() {
 // ==========================================
 
 function addPracticeStyles() {
-  if (document.getElementById("practice-styles")) return;
+  if (getElement("practice-styles")) return;
 
   const style = document.createElement("style");
   style.id = "practice-styles";
@@ -96,283 +128,259 @@ function addPracticeStyles() {
       position: fixed;
       right: 24px;
       bottom: 24px;
-      z-index: 9000;
-      padding: 14px 22px;
-      border: 1px solid rgba(112,145,255,.55);
-      border-radius: 14px;
+      z-index: 9998;
+      padding: 15px 24px;
+      border: 1px solid #65e8ff;
+      border-radius: 12px;
+      background: linear-gradient(135deg,#102d52,#075d82);
       color: white;
-      background: linear-gradient(135deg,#2448b8,#743acb);
       font-weight: 900;
       letter-spacing: 1px;
       cursor: pointer;
-      box-shadow: 0 8px 30px rgba(49,62,180,.35);
+      box-shadow: 0 0 22px #00cfff55;
     }
 
     #practice-launch:hover {
       transform: translateY(-2px);
-      filter: brightness(1.15);
+      box-shadow: 0 0 28px #00cfff99;
     }
 
     #practice-overlay {
+      display: none;
       position: fixed;
       inset: 0;
-      z-index: 9500;
-      display: none;
+      z-index: 9999;
+      background: rgba(3,7,18,.96);
+      color: white;
       overflow-y: auto;
       padding: 24px;
-      background: rgba(5,8,19,.97);
-      color: white;
+      box-sizing: border-box;
+      font-family: Arial, sans-serif;
     }
 
-    #practice-overlay.open {
-      display: block;
+    #practice-panel {
+      max-width: 1100px;
+      margin: 20px auto;
+      padding: 25px;
+      border: 1px solid #245b7d;
+      border-radius: 18px;
+      background: #0c1729;
+      box-shadow: 0 0 35px #00aaff22;
     }
 
-    .practice-shell {
-      width: min(1200px,100%);
-      margin: 0 auto;
-    }
-
-    .practice-header {
+    .practice-heading {
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      gap: 16px;
-      margin-bottom: 25px;
+      justify-content: space-between;
+      gap: 15px;
+      flex-wrap: wrap;
+      margin-bottom: 20px;
     }
 
-    .practice-header h1 {
+    .practice-heading h2 {
       margin: 0;
-      font-size: clamp(24px,4vw,38px);
-      font-weight: 1000;
+      color: #69eaff;
+      font-size: 28px;
       letter-spacing: 2px;
     }
 
-    .practice-panel {
-      padding: 22px;
-      margin-bottom: 18px;
-      border: 1px solid rgba(255,255,255,.1);
-      border-radius: 18px;
-      background: linear-gradient(145deg,#141b30,#0c1120);
-    }
-
-    .practice-panel h2 {
-      margin-top: 0;
-    }
-
-    .practice-muted {
-      color: #a5aec5;
-      font-size: 13px;
-    }
-
     .practice-button {
-      border: 0;
-      border-radius: 10px;
-      padding: 12px 17px;
-      background: #315be8;
+      border: 1px solid #3985a8;
+      border-radius: 9px;
+      padding: 11px 16px;
+      background: #123653;
       color: white;
-      font-weight: 900;
+      font-weight: 800;
       cursor: pointer;
     }
 
     .practice-button:hover {
-      filter: brightness(1.15);
+      background: #19547a;
     }
 
     .practice-button:disabled {
-      opacity: .4;
+      opacity: .5;
       cursor: not-allowed;
     }
 
-    .practice-button.secondary {
-      background: #29344d;
+    .practice-primary {
+      background: linear-gradient(135deg,#087ca8,#00a9c8);
+      border-color: #54eaff;
     }
 
-    .practice-button.danger {
-      background: #8d3045;
+    .practice-danger {
+      background: #54202c;
+      border-color: #a53d52;
+    }
+
+    .practice-section {
+      margin-top: 20px;
+      padding: 20px;
+      border: 1px solid #24445e;
+      border-radius: 13px;
+      background: #101f34;
+    }
+
+    .practice-section h3 {
+      margin-top: 0;
+      color: #74eaff;
     }
 
     .practice-input {
       width: 100%;
-      max-width: 360px;
+      max-width: 350px;
+      box-sizing: border-box;
       padding: 13px;
-      border-radius: 9px;
-      border: 1px solid #38445f;
-      background: #090f1d;
+      border-radius: 8px;
+      border: 1px solid #36708e;
+      background: #071323;
       color: white;
       font-size: 16px;
-      box-sizing: border-box;
+      margin: 7px 0;
     }
 
-    .practice-actions {
-      display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 15px;
+    .practice-error {
+      display: none;
+      padding: 12px;
+      margin: 12px 0;
+      border: 1px solid #e34b65;
+      border-radius: 8px;
+      background: #401b29;
+      color: #ffb9c5;
+      overflow-wrap: anywhere;
+    }
+
+    .practice-message {
+      display: none;
+      padding: 12px;
+      margin: 12px 0;
+      border: 1px solid #31b6a0;
+      border-radius: 8px;
+      background: #123c3b;
+      color: #a9fff0;
     }
 
     .practice-room-code {
-      font-size: 34px;
-      font-weight: 1000;
-      letter-spacing: 8px;
-      color: #8eb3ff;
-      margin: 12px 0;
+      display: inline-block;
+      padding: 12px 20px;
+      margin: 8px 0;
+      border: 1px dashed #6beaff;
+      border-radius: 10px;
+      background: #071323;
+      color: #78edff;
+      font-size: 27px;
+      font-weight: 900;
+      letter-spacing: 7px;
     }
 
     .practice-player-list {
       display: grid;
-      grid-template-columns: repeat(auto-fit,minmax(210px,1fr));
+      grid-template-columns: repeat(auto-fit,minmax(180px,1fr));
       gap: 12px;
     }
 
     .practice-player {
-      padding: 16px;
-      border: 1px solid #35415c;
-      border-radius: 12px;
-      background: #10192b;
-    }
-
-    .practice-player strong {
-      display: block;
-      margin-bottom: 7px;
-    }
-
-    .practice-ready {
-      color: #4be39a;
-      font-weight: 900;
-    }
-
-    .practice-not-ready {
-      color: #ffbf5b;
-      font-weight: 900;
-    }
-
-    .practice-deck-progress {
-      height: 9px;
-      border-radius: 20px;
-      background: #273149;
-      overflow: hidden;
-      margin: 12px 0;
-    }
-
-    .practice-deck-progress span {
-      display: block;
-      height: 100%;
-      background: linear-gradient(90deg,#3979ff,#a34cff);
-      transition: width .2s;
-    }
-
-    .practice-filters {
-      display: flex;
-      gap: 7px;
-      flex-wrap: wrap;
-      margin: 15px 0;
-    }
-
-    .practice-filter {
-      border: 1px solid #35415c;
-      background: #111a2c;
-      color: #cbd4e9;
-      padding: 8px 12px;
-      border-radius: 20px;
-      cursor: pointer;
-    }
-
-    .practice-filter.active {
-      background: #315be8;
-      border-color: #315be8;
-      color: white;
+      padding: 14px;
+      border: 1px solid #31516d;
+      border-radius: 10px;
+      background: #0b1a2c;
     }
 
     .practice-card-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill,minmax(165px,1fr));
+      grid-template-columns: repeat(auto-fill,minmax(155px,1fr));
       gap: 12px;
       margin-top: 15px;
     }
 
     .practice-card {
-      min-width: 0;
-      border: 1px solid #35415c;
-      border-radius: 13px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 165px;
       padding: 13px;
-      background: #10192b;
+      border: 1px solid #38617c;
+      border-radius: 11px;
+      background: linear-gradient(145deg,#172e49,#0a1729);
+      box-sizing: border-box;
     }
 
-    .practice-card h3 {
-      font-size: 15px;
-      margin: 8px 0;
+    .practice-card h4 {
+      margin: 0 0 8px;
+      color: #fff;
     }
 
     .practice-card p {
-      font-size: 12px;
-      color: #a5aec5;
       margin: 5px 0;
+      color: #a9bfd3;
+      font-size: 13px;
     }
 
-    .practice-card button {
-      width: 100%;
-      margin-top: 9px;
-    }
-
-    .practice-card-count {
-      color: #8eb3ff;
-      font-weight: 900;
-    }
-
-    .practice-error {
-      color: #ff8798;
-      padding: 12px;
-      border-radius: 9px;
-      background: rgba(255,60,90,.1);
-      margin: 12px 0;
-    }
-
-    .practice-hidden {
-      display: none !important;
-    }
-
-    .practice-deck-list {
+    .practice-card-controls {
       display: flex;
-      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
       gap: 7px;
       margin-top: 12px;
     }
 
-    .practice-deck-chip {
-      padding: 7px 10px;
-      border: 1px solid #405278;
-      background: #18243b;
-      border-radius: 8px;
-      font-size: 12px;
+    .practice-card-controls button {
+      width: 35px;
+      height: 32px;
+      border: 1px solid #4a9bc0;
+      border-radius: 7px;
+      background: #123d5c;
+      color: white;
+      font-size: 18px;
+      cursor: pointer;
     }
 
-    .practice-deck-chip button {
-      border: 0;
-      background: transparent;
-      color: #ff8b9a;
-      cursor: pointer;
-      margin-left: 6px;
+    .practice-card-controls button:disabled {
+      opacity: .35;
+      cursor: not-allowed;
+    }
+
+    .practice-card-controls span {
       font-weight: 900;
+      color: #72eaff;
+    }
+
+    .practice-toolbar {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    .practice-status {
+      color: #9eb8ce;
+      line-height: 1.6;
+    }
+
+    .practice-deck-count {
+      color: #6deaff;
+      font-size: 20px;
+      font-weight: 900;
+    }
+
+    .practice-close {
+      font-size: 22px;
+      padding: 7px 13px;
     }
 
     @media(max-width:600px) {
       #practice-overlay {
-        padding: 12px;
+        padding: 8px;
       }
 
-      .practice-panel {
-        padding: 15px;
+      #practice-panel {
+        padding: 14px;
+        margin: 5px auto;
       }
 
       #practice-launch {
         right: 12px;
         bottom: 12px;
-      }
-
-      .practice-room-code {
-        font-size: 27px;
-        letter-spacing: 5px;
       }
     }
   `;
@@ -381,11 +389,11 @@ function addPracticeStyles() {
 }
 
 // ==========================================
-// CREATE INTERFACE
+// INTERFACE
 // ==========================================
 
 function createPracticeInterface() {
-  if (document.getElementById("practice-launch")) return;
+  if (getElement("practice-overlay")) return;
 
   const launch = document.createElement("button");
   launch.id = "practice-launch";
@@ -395,142 +403,128 @@ function createPracticeInterface() {
   overlay.id = "practice-overlay";
 
   overlay.innerHTML = `
-    <div class="practice-shell">
+    <div id="practice-panel">
 
-      <div class="practice-header">
-        <div>
-          <div class="practice-muted">BLAMMO TCG</div>
-          <h1>PRACTICE ARENA</h1>
-        </div>
-
-        <button class="practice-button danger" id="practice-close">
-          CLOSE ✕
+      <div class="practice-heading">
+        <h2>BLAMMO PRACTICE</h2>
+        <button id="practice-close" class="practice-button practice-close">
+          ✕
         </button>
       </div>
 
-      <div id="practice-error" class="practice-error practice-hidden"></div>
+      <div id="practice-error" class="practice-error"></div>
+      <div id="practice-message" class="practice-message"></div>
 
-      <section id="practice-home">
-        <div class="practice-panel">
-          <h2>CREATE A ROOM</h2>
-          <p class="practice-muted">
-            Start a private match and invite one other player.
+      <div id="practice-home">
+
+        <div class="practice-section">
+          <h3>CREATE A PRIVATE ROOM</h3>
+          <p class="practice-status">
+            Create a room and invite another player using your room code.
           </p>
-          <button class="practice-button" id="practice-create">
+          <button id="practice-create" class="practice-button practice-primary">
             CREATE ROOM
           </button>
         </div>
 
-        <div class="practice-panel">
-          <h2>JOIN A ROOM</h2>
-          <p class="practice-muted">
-            Enter the six-character code shared by your opponent.
+        <div class="practice-section">
+          <h3>JOIN A ROOM</h3>
+          <p class="practice-status">
+            Enter the six-character room code from your opponent.
           </p>
           <input
-            id="practice-join-code"
+            id="practice-code-input"
             class="practice-input"
             maxlength="6"
-            placeholder="ROOM CODE"
-            autocomplete="off"
-          >
-          <div class="practice-actions">
-            <button class="practice-button" id="practice-join">
-              JOIN ROOM
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <section id="practice-room" class="practice-hidden">
-
-        <div class="practice-panel">
-          <div class="practice-muted">YOUR ROOM CODE</div>
-          <div class="practice-room-code" id="practice-room-code"></div>
-          <button class="practice-button secondary" id="practice-copy-code">
-            COPY ROOM CODE
+            placeholder="ENTER ROOM CODE"
+          />
+          <br>
+          <button id="practice-join" class="practice-button">
+            JOIN ROOM
           </button>
-          <p class="practice-muted" id="practice-room-status">
+        </div>
+
+      </div>
+
+      <div id="practice-room" style="display:none;">
+
+        <div class="practice-section">
+          <h3>YOUR ROOM</h3>
+          <p class="practice-status">Share this code with your opponent:</p>
+          <div id="practice-room-code" class="practice-room-code"></div>
+          <br>
+          <button id="practice-copy-code" class="practice-button">
+            COPY CODE
+          </button>
+        </div>
+
+        <div class="practice-section">
+          <h3>PLAYERS</h3>
+          <div id="practice-players" class="practice-player-list"></div>
+          <p id="practice-room-status" class="practice-status">
             Waiting for players...
           </p>
         </div>
 
-        <div class="practice-panel">
-          <h2>PLAYERS</h2>
-          <div class="practice-player-list" id="practice-players"></div>
-        </div>
-
-        <div class="practice-panel" id="practice-deck-panel">
-          <h2>BUILD YOUR DECK</h2>
-          <p class="practice-muted">
-            Choose exactly 30 cards. You can use every active card,
-            even if you don't own it. Maximum four copies per card.
+        <div class="practice-section">
+          <h3>BUILD YOUR DECK</h3>
+          <p class="practice-status">
+            Build a deck of 30 cards. You can use any active card.
+            Maximum four copies of each card.
           </p>
 
-          <h3 id="practice-deck-count">0 / 30 CARDS</h3>
-
-          <div class="practice-deck-progress">
-            <span id="practice-deck-progress" style="width:0%"></span>
+          <div class="practice-toolbar">
+            <span id="practice-deck-count" class="practice-deck-count">
+              0 / 30
+            </span>
+            <input
+              id="practice-search"
+              class="practice-input"
+              placeholder="Search cards..."
+            />
+            <select id="practice-category" class="practice-input">
+              <option value="All">All Cards</option>
+              <option value="Boss">Bosses</option>
+              <option value="Bodyguard">Bodyguards</option>
+              <option value="Tool">Tools</option>
+            </select>
           </div>
 
-          <div id="practice-selected-deck" class="practice-deck-list"></div>
-
-          <div class="practice-filters" id="practice-filters">
-            <button class="practice-filter active" data-category="All">ALL</button>
-            <button class="practice-filter" data-category="Boss">BOSSES</button>
-            <button class="practice-filter" data-category="Bodyguard">BODYGUARDS</button>
-            <button class="practice-filter" data-category="Tool">TOOLS</button>
+          <div id="practice-card-grid" class="practice-card-grid">
+            Loading cards...
           </div>
 
-          <input
-            id="practice-card-search"
-            class="practice-input"
-            placeholder="Search cards..."
-          >
-
-          <div id="practice-card-grid" class="practice-card-grid"></div>
-
-          <div class="practice-actions">
-            <button class="practice-button" id="practice-ready" disabled>
-              SAVE DECK & READY UP
+          <div style="margin-top:20px;">
+            <button id="practice-save-deck" class="practice-button practice-primary">
+              SAVE DECK
             </button>
-            <button class="practice-button secondary" id="practice-unready">
-              EDIT DECK
+            <button id="practice-ready" class="practice-button">
+              READY UP
             </button>
           </div>
+
+          <p id="practice-deck-status" class="practice-status">
+            Your deck has not been saved yet.
+          </p>
         </div>
 
-        <div class="practice-panel">
-          <h2>MATCH CONTROL</h2>
-          <p class="practice-muted" id="practice-match-message">
+        <div class="practice-section" id="practice-host-controls" style="display:none;">
+          <h3>HOST CONTROLS</h3>
+          <p class="practice-status">
             Both players must be ready before the host can start.
           </p>
-          <button class="practice-button" id="practice-start" disabled>
+          <button id="practice-start" class="practice-button practice-primary">
             START PRACTICE MATCH
           </button>
-          <div class="practice-actions">
-            <button class="practice-button danger" id="practice-leave">
-              LEAVE ROOM
-            </button>
-          </div>
         </div>
 
-      </section>
-
-      <section id="practice-started" class="practice-hidden">
-        <div class="practice-panel">
-          <h2>THE MATCH IS READY!</h2>
-          <p>
-            Both players have joined and confirmed their decks.
-          </p>
-          <p class="practice-muted">
-            Your practice room has started. The next development stage
-            is connecting the battle board and card abilities to this room.
-          </p>
-          <button class="practice-button danger" id="practice-leave-started">
-            LEAVE MATCH
+        <div class="practice-section">
+          <button id="practice-leave" class="practice-button practice-danger">
+            LEAVE ROOM
           </button>
         </div>
-      </section>
+
+      </div>
 
     </div>
   `;
@@ -540,75 +534,32 @@ function createPracticeInterface() {
 
   launch.addEventListener("click", openPractice);
 
-  document.getElementById("practice-close")
-    .addEventListener("click", closePractice);
+  getElement("practice-close").addEventListener("click", closePractice);
+  getElement("practice-create").addEventListener("click", createRoom);
+  getElement("practice-join").addEventListener("click", joinRoom);
+  getElement("practice-copy-code").addEventListener("click", copyRoomCode);
+  getElement("practice-save-deck").addEventListener("click", saveDeck);
+  getElement("practice-ready").addEventListener("click", toggleReady);
+  getElement("practice-start").addEventListener("click", startMatch);
+  getElement("practice-leave").addEventListener("click", leaveRoom);
 
-  document.getElementById("practice-create")
-    .addEventListener("click", createRoom);
+  getElement("practice-search").addEventListener("input", renderCards);
+  getElement("practice-category").addEventListener("change", renderCards);
 
-  document.getElementById("practice-join")
-    .addEventListener("click", joinRoom);
+  getElement("practice-card-grid").addEventListener("click", event => {
+    const button = event.target.closest("[data-card-action]");
 
-  document.getElementById("practice-copy-code")
-    .addEventListener("click", copyRoomCode);
+    if (!button) return;
 
-  document.getElementById("practice-ready")
-    .addEventListener("click", saveDeckAndReady);
+    const cardId = button.dataset.cardId;
+    const action = button.dataset.cardAction;
 
-  document.getElementById("practice-unready")
-    .addEventListener("click", editDeck);
-
-  document.getElementById("practice-start")
-    .addEventListener("click", startMatch);
-
-  document.getElementById("practice-leave")
-    .addEventListener("click", leaveRoom);
-
-  document.getElementById("practice-leave-started")
-    .addEventListener("click", leaveRoom);
-
-  document.getElementById("practice-card-search")
-    .addEventListener("input", event => {
-      searchTerm = event.target.value.toLowerCase();
-      renderPracticeCards();
-    });
-
-  document.getElementById("practice-filters")
-    .addEventListener("click", event => {
-      const button = event.target.closest("[data-category]");
-      if (!button) return;
-
-      selectedCategory = button.dataset.category;
-
-      document.querySelectorAll(".practice-filter").forEach(item => {
-        item.classList.toggle("active", item === button);
-      });
-
-      renderPracticeCards();
-    });
-
-  document.getElementById("practice-card-grid")
-    .addEventListener("click", event => {
-      const button = event.target.closest("[data-add-card]");
-      if (!button) return;
-
-      addCardToDeck(button.dataset.addCard);
-    });
-
-  document.getElementById("practice-selected-deck")
-    .addEventListener("click", event => {
-      const button = event.target.closest("[data-remove-card]");
-      if (!button) return;
-
-      removeCardFromDeck(button.dataset.removeCard);
-    });
-
-  document.getElementById("practice-join-code")
-    .addEventListener("input", event => {
-      event.target.value = event.target.value
-        .toUpperCase()
-        .replace(/[^A-Z0-9]/g, "");
-    });
+    if (action === "add") {
+      addCard(cardId);
+    } else if (action === "remove") {
+      removeCard(cardId);
+    }
+  });
 }
 
 // ==========================================
@@ -616,48 +567,227 @@ function createPracticeInterface() {
 // ==========================================
 
 async function openPractice() {
-  addPracticeStyles();
-  createPracticeInterface();
-
-  document.getElementById("practice-overlay").classList.add("open");
+  getElement("practice-overlay").style.display = "block";
   clearError();
+  hideMessage();
 
   try {
     await getCurrentUser();
     await loadPracticeCards();
   } catch (error) {
-    showError(error.message);
+    showError(error.message || "Could not open Practice Mode.");
   }
 }
 
 function closePractice() {
-  document.getElementById("practice-overlay")?.classList.remove("open");
+  getElement("practice-overlay").style.display = "none";
 }
 
 // ==========================================
-// LOAD ACTIVE CARDS
+// LOAD CARDS
 // ==========================================
 
 async function loadPracticeCards() {
-  const grid = document.getElementById("practice-card-grid");
+  const grid = getElement("practice-card-grid");
 
-  if (grid) {
-    grid.innerHTML = "<p>Loading all cards...</p>";
-  }
+  grid.innerHTML = "Loading cards...";
 
   const { data, error } = await supabase
     .from("cards")
     .select("id, name, category, rarity, power, boss_hp, card_code, is_active")
     .eq("is_active", true)
-    .order("sort_order", { ascending: true });
+    .order("name", { ascending: true });
 
   if (error) {
-    throw new Error("Could not load cards: " + error.message);
+    console.error("PRACTICE CARD LOAD ERROR:", error);
+    throw error;
   }
 
   practiceCards = data || [];
 
-  if (grid) renderPracticeCards();
+  renderCards();
+}
+
+function renderCards() {
+  const grid = getElement("practice-card-grid");
+
+  if (!grid) return;
+
+  const search = (
+    getElement("practice-search")?.value || ""
+  ).toLowerCase();
+
+  const category = getElement("practice-category")?.value || "All";
+
+  const filteredCards = practiceCards.filter(card => {
+    const matchesSearch =
+      card.name.toLowerCase().includes(search) ||
+      (card.card_code || "").toLowerCase().includes(search);
+
+    const matchesCategory =
+      category === "All" || card.category === category;
+
+    return matchesSearch && matchesCategory;
+  });
+
+  if (!filteredCards.length) {
+    grid.innerHTML = "<p>No cards found.</p>";
+    return;
+  }
+
+  grid.innerHTML = filteredCards.map(card => {
+    const count = getCardCount(card.id);
+
+    let stats = "";
+
+    if (card.category === "Boss") {
+      stats = `HP: ${card.boss_hp ?? "—"}`;
+    } else if (card.power !== null && card.power !== undefined) {
+      stats = `Power: ${card.power}`;
+    }
+
+    return `
+      <div class="practice-card">
+        <div>
+          <h4>${escapeHTML(card.name)}</h4>
+          <p>${escapeHTML(card.category || "Card")}</p>
+          <p>${escapeHTML(card.rarity || "Common")}</p>
+          <p>${escapeHTML(stats)}</p>
+          <p>${escapeHTML(card.card_code || "")}</p>
+        </div>
+
+        <div class="practice-card-controls">
+          <button
+            data-card-action="remove"
+            data-card-id="${escapeHTML(card.id)}"
+            ${count <= 0 ? "disabled" : ""}
+          >−</button>
+
+          <span>${count} / ${MAX_COPIES}</span>
+
+          <button
+            data-card-action="add"
+            data-card-id="${escapeHTML(card.id)}"
+            ${count >= MAX_COPIES || getDeckCount() >= DECK_SIZE ? "disabled" : ""}
+          >+</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  updateDeckCount();
+}
+
+function updateDeckCount() {
+  const count = getDeckCount();
+
+  const counter = getElement("practice-deck-count");
+
+  if (counter) {
+    counter.textContent = `${count} / ${DECK_SIZE}`;
+  }
+}
+
+// ==========================================
+// DECK BUILDER
+// ==========================================
+
+function addCard(cardId) {
+  const card = practiceCards.find(
+    item => String(item.id) === String(cardId)
+  );
+
+  if (!card) return;
+
+  if (getDeckCount() >= DECK_SIZE) {
+    showError("Your deck already has 30 cards.");
+    return;
+  }
+
+  if (getCardCount(cardId) >= MAX_COPIES) {
+    showError("You can only have four copies of each card.");
+    return;
+  }
+
+  clearError();
+
+  selectedDeck[cardId] = getCardCount(cardId) + 1;
+
+  renderCards();
+}
+
+function removeCard(cardId) {
+  const count = getCardCount(cardId);
+
+  if (count <= 0) return;
+
+  clearError();
+
+  if (count === 1) {
+    delete selectedDeck[cardId];
+  } else {
+    selectedDeck[cardId] = count - 1;
+  }
+
+  renderCards();
+}
+
+function getDeckArray() {
+  const deck = [];
+
+  for (const [cardId, count] of Object.entries(selectedDeck)) {
+    for (let i = 0; i < count; i++) {
+      deck.push(cardId);
+    }
+  }
+
+  return deck;
+}
+
+async function saveDeck() {
+  clearError();
+
+  try {
+    if (!currentRoomId) {
+      throw new Error("You are not in a room.");
+    }
+
+    const deck = getDeckArray();
+
+    if (deck.length !== DECK_SIZE) {
+      throw new Error(`Your deck needs exactly ${DECK_SIZE} cards. You currently have ${deck.length}.`);
+    }
+
+    const button = getElement("practice-save-deck");
+    button.disabled = true;
+    button.textContent = "SAVING...";
+
+    const { error } = await supabase.rpc(
+      "practice_save_deck",
+      {
+        p_room_id: currentRoomId,
+        p_card_ids: deck
+      }
+    );
+
+    if (error) throw error;
+
+    showMessage("Deck saved successfully!");
+    getElement("practice-deck-status").textContent =
+      "Your 30-card deck has been saved.";
+
+    await refreshRoom();
+
+  } catch (error) {
+    showError(error.message || "Could not save your deck.");
+  } finally {
+    const button = getElement("practice-save-deck");
+
+    if (button) {
+      button.disabled = false;
+      button.textContent = "SAVE DECK";
+    }
+  }
 }
 
 // ==========================================
@@ -665,24 +795,55 @@ async function loadPracticeCards() {
 // ==========================================
 
 async function createRoom() {
+  console.log("PRACTICE: Create Room button clicked");
   clearError();
 
+  const button = getElement("practice-create");
+
+  button.disabled = true;
+  button.textContent = "CREATING ROOM...";
+
   try {
+    console.log("PRACTICE: Checking login...");
+
     await getCurrentUser();
+
+    console.log("PRACTICE: Calling Supabase...");
 
     const { data, error } = await supabase.rpc(
       "practice_create_room"
     );
 
-    if (error) throw error;
+    if (error) {
+      console.error("SUPABASE CREATE ROOM ERROR:", error);
+      throw error;
+    }
+
+    console.log("PRACTICE: Room created:", data);
+
+    if (!data || !data.room_id) {
+      throw new Error("Supabase did not return a room ID.");
+    }
 
     currentRoomId = data.room_id;
+    currentRoomCode = data.room_code || null;
     selectedDeck = {};
 
     await enterRoom();
 
   } catch (error) {
+    console.error("PRACTICE ROOM ERROR:", error);
+
     showError(error.message || "Could not create room.");
+
+    alert(
+      "Practice Mode error: " +
+      (error.message || String(error))
+    );
+
+  } finally {
+    button.disabled = false;
+    button.textContent = "CREATE ROOM";
   }
 }
 
@@ -693,31 +854,44 @@ async function createRoom() {
 async function joinRoom() {
   clearError();
 
-  const code = document.getElementById("practice-join-code")
-    .value.trim().toUpperCase();
+  const button = getElement("practice-join");
+  const code = getElement("practice-code-input").value.trim().toUpperCase();
 
-  if (code.length !== 6) {
+  if (!code || code.length !== 6) {
     showError("Enter a valid six-character room code.");
     return;
   }
+
+  button.disabled = true;
+  button.textContent = "JOINING...";
 
   try {
     await getCurrentUser();
 
     const { data, error } = await supabase.rpc(
       "practice_join_room",
-      { p_code: code }
+      {
+        p_code: code
+      }
     );
 
     if (error) throw error;
 
+    if (!data || !data.room_id) {
+      throw new Error("Could not find that room.");
+    }
+
     currentRoomId = data.room_id;
+    currentRoomCode = code;
     selectedDeck = {};
 
     await enterRoom();
 
   } catch (error) {
     showError(error.message || "Could not join room.");
+  } finally {
+    button.disabled = false;
+    button.textContent = "JOIN ROOM";
   }
 }
 
@@ -726,24 +900,26 @@ async function joinRoom() {
 // ==========================================
 
 async function enterRoom() {
-  document.getElementById("practice-home")
-    .classList.add("practice-hidden");
+  getElement("practice-home").style.display = "none";
+  getElement("practice-room").style.display = "block";
 
-  document.getElementById("practice-room")
-    .classList.remove("practice-hidden");
-
-  document.getElementById("practice-started")
-    .classList.add("practice-hidden");
+  getElement("practice-room-code").textContent =
+    currentRoomCode || "LOADING";
 
   await refreshRoom();
 
-  if (pollTimer) clearInterval(pollTimer);
+  stopRoomRefresh();
 
-  pollTimer = setInterval(refreshRoom, 2500);
+  roomRefreshInterval = setInterval(() => {
+    refreshRoom().catch(error => {
+      console.error("ROOM REFRESH ERROR:", error);
+      showError(error.message || "Could not refresh room.");
+    });
+  }, REFRESH_INTERVAL);
 }
 
 // ==========================================
-// REFRESH ROOM
+// ROOM STATUS
 // ==========================================
 
 async function refreshRoom() {
@@ -751,258 +927,120 @@ async function refreshRoom() {
 
   const { data, error } = await supabase.rpc(
     "practice_get_room",
-    { p_room_id: currentRoomId }
+    {
+      p_room_id: currentRoomId
+    }
   );
 
-  if (error) {
-    console.error("Practice room refresh:", error.message);
-    return;
+  if (error) throw error;
+
+  if (!data) {
+    throw new Error("Room information could not be loaded.");
   }
 
-  currentRoom = data;
-
-  const signature = JSON.stringify(data);
-
-  if (signature !== lastRoomSignature) {
-    lastRoomSignature = signature;
-    renderRoomStatus();
+  if (data.room_code) {
+    currentRoomCode = data.room_code;
+    getElement("practice-room-code").textContent = data.room_code;
   }
+
+  const players = data.players || [];
+
+  renderPlayers(players);
+
+  const status = getElement("practice-room-status");
 
   if (data.status === "active") {
-    document.getElementById("practice-room")
-      .classList.add("practice-hidden");
-
-    document.getElementById("practice-started")
-      .classList.remove("practice-hidden");
+    status.textContent = "Practice match started!";
+  } else if (players.length < 2) {
+    status.textContent = "Waiting for another player to join...";
+  } else {
+    status.textContent = "Both players are in the room. Build your decks and ready up.";
   }
-}
 
-// ==========================================
-// ROOM STATUS
-// ==========================================
+  const hostControls = getElement("practice-host-controls");
 
-function renderRoomStatus() {
-  if (!currentRoom) return;
+  const isHost = data.host_id === currentUser.id;
 
-  document.getElementById("practice-room-code").textContent =
-    currentRoom.code;
+  hostControls.style.display = isHost ? "block" : "none";
 
-  const players = currentRoom.players || [];
-  const host = currentRoom.host_id === currentUser.id;
-
-  document.getElementById("practice-room-status").textContent =
-    players.length < 2
-      ? "Waiting for your opponent to join..."
-      : "Both players are in the room.";
-
-  document.getElementById("practice-players").innerHTML =
-    players.map(player => `
-      <div class="practice-player">
-        <strong>
-          ${escapeHTML(player.username)}
-          ${player.player_id === currentRoom.host_id ? " · HOST" : ""}
-        </strong>
-        <div class="${player.ready ? "practice-ready" : "practice-not-ready"}">
-          ${player.ready ? "✓ READY" : "● NOT READY"}
-        </div>
-        <div class="practice-muted">
-          DECK: ${Number(player.deck_count || 0)} / 30
-        </div>
-      </div>
-    `).join("");
-
-  const ownPlayer = players.find(
+  const myPlayer = players.find(
     player => player.player_id === currentUser.id
   );
 
+  if (myPlayer) {
+    getElement("practice-ready").textContent =
+      myPlayer.ready ? "CANCEL READY" : "READY UP";
+
+    if (myPlayer.deck && myPlayer.deck.length === DECK_SIZE) {
+      getElement("practice-deck-status").textContent =
+        "Your saved deck is ready.";
+    }
+  }
+
   const bothReady =
     players.length === 2 &&
-    players.every(player => player.ready && Number(player.deck_count) === 30);
-
-  const startButton = document.getElementById("practice-start");
-
-  startButton.disabled = !host || !bothReady;
-
-  startButton.textContent = host
-    ? (bothReady ? "START PRACTICE MATCH" : "WAITING FOR BOTH PLAYERS")
-    : "WAITING FOR HOST";
-
-  if (ownPlayer?.ready) {
-    document.getElementById("practice-match-message").textContent =
-      "Your deck is saved. You are ready!";
-  } else {
-    document.getElementById("practice-match-message").textContent =
-      "Build and save your deck, then ready up.";
-  }
-
-  const readyButton = document.getElementById("practice-ready");
-
-  if (ownPlayer?.ready) {
-    readyButton.disabled = true;
-    readyButton.textContent = "✓ YOU ARE READY";
-  } else {
-    readyButton.disabled = getDeckCount() !== MAX_DECK_SIZE;
-    readyButton.textContent = "SAVE DECK & READY UP";
-  }
-}
-
-// ==========================================
-// DECK BUILDER
-// ==========================================
-
-function addCardToDeck(id) {
-  const currentCount = getDeckCount();
-  const copies = selectedDeck[id] || 0;
-
-  if (currentCount >= MAX_DECK_SIZE) {
-    showError("Your deck already has 30 cards.");
-    return;
-  }
-
-  if (copies >= MAX_COPIES) {
-    showError("You can only have four copies of each card.");
-    return;
-  }
-
-  clearError();
-
-  selectedDeck[id] = copies + 1;
-
-  renderDeckBuilder();
-}
-
-function removeCardFromDeck(id) {
-  if (!selectedDeck[id]) return;
-
-  selectedDeck[id]--;
-
-  if (selectedDeck[id] <= 0) {
-    delete selectedDeck[id];
-  }
-
-  renderDeckBuilder();
-}
-
-function renderDeckBuilder() {
-  const count = getDeckCount();
-
-  document.getElementById("practice-deck-count").textContent =
-    `${count} / ${MAX_DECK_SIZE} CARDS`;
-
-  document.getElementById("practice-deck-progress").style.width =
-    `${(count / MAX_DECK_SIZE) * 100}%`;
-
-  document.getElementById("practice-ready").disabled =
-    count !== MAX_DECK_SIZE;
-
-  const chips = Object.entries(selectedDeck);
-
-  document.getElementById("practice-selected-deck").innerHTML =
-    chips.length
-      ? chips.map(([id, quantity]) => {
-          const card = getCardById(id);
-
-          if (!card) return "";
-
-          return `
-            <span class="practice-deck-chip">
-              ${escapeHTML(card.name)} ×${quantity}
-              <button data-remove-card="${escapeHTML(id)}" aria-label="Remove card">−</button>
-            </span>
-          `;
-        }).join("")
-      : '<span class="practice-muted">Your deck is empty.</span>';
-
-  renderPracticeCards();
-}
-
-function renderPracticeCards() {
-  const grid = document.getElementById("practice-card-grid");
-
-  if (!grid) return;
-
-  const filtered = practiceCards.filter(card => {
-    const categoryMatch =
-      selectedCategory === "All" ||
-      card.category === selectedCategory;
-
-    const searchMatch =
-      String(card.name).toLowerCase().includes(searchTerm) ||
-      String(card.card_code || "").toLowerCase().includes(searchTerm);
-
-    return categoryMatch && searchMatch;
-  });
-
-  if (!filtered.length) {
-    grid.innerHTML = "<p>No cards found.</p>";
-    return;
-  }
-
-  grid.innerHTML = filtered.map(card => {
-    const copies = selectedDeck[String(card.id)] || 0;
-    const full = getDeckCount() >= MAX_DECK_SIZE;
-    const maxed = copies >= MAX_COPIES;
-
-    return `
-      <article class="practice-card">
-        <div class="practice-muted">
-          ${escapeHTML(card.category)}
-        </div>
-
-        <h3>${escapeHTML(card.name)}</h3>
-
-        <p>RARITY: ${escapeHTML(card.rarity || "Common")}</p>
-
-        <p>
-          ${card.category === "Boss"
-            ? `${escapeHTML(card.boss_hp ?? 6)} HP`
-            : card.category === "Tool"
-              ? "TOOL"
-              : `${escapeHTML(card.power ?? 0)} POWER`}
-        </p>
-
-        <p class="practice-card-count">
-          IN DECK: ${copies} / 4
-        </p>
-
-        <button
-          class="practice-button"
-          data-add-card="${escapeHTML(card.id)}"
-          ${full || maxed ? "disabled" : ""}
-        >
-          ${maxed ? "MAX COPIES" : full ? "DECK FULL" : "+ ADD CARD"}
-        </button>
-      </article>
-    `;
-  }).join("");
-}
-
-// ==========================================
-// SAVE DECK AND READY
-// ==========================================
-
-async function saveDeckAndReady() {
-  clearError();
-
-  const ids = getSelectedCardIds();
-
-  if (ids.length !== MAX_DECK_SIZE) {
-    showError("Your deck must contain exactly 30 cards.");
-    return;
-  }
-
-  try {
-    const { error: saveError } = await supabase.rpc(
-      "practice_save_deck",
-      {
-        p_room_id: currentRoomId,
-        p_card_ids: ids
-      }
+    players.every(player =>
+      player.ready && player.deck && player.deck.length === DECK_SIZE
     );
 
-    if (saveError) throw saveError;
+  const startButton = getElement("practice-start");
 
-    const { error: readyError } = await supabase.rpc(
+  startButton.disabled = !isHost || !bothReady || data.status === "active";
+
+  if (data.status === "active") {
+    startButton.textContent = "MATCH STARTED";
+  } else if (!bothReady) {
+    startButton.textContent = "WAITING FOR BOTH PLAYERS";
+  } else {
+    startButton.textContent = "START PRACTICE MATCH";
+  }
+}
+
+function renderPlayers(players) {
+  const container = getElement("practice-players");
+
+  container.innerHTML = "";
+
+  players.forEach(player => {
+    const isMe = player.player_id === currentUser.id;
+
+    const deckCount = Array.isArray(player.deck)
+      ? player.deck.length
+      : 0;
+
+    const div = document.createElement("div");
+    div.className = "practice-player";
+
+    div.innerHTML = `
+      <strong>${isMe ? "YOU" : "OPPONENT"}</strong>
+      <p>${player.ready ? "🟢 READY" : "🟡 NOT READY"}</p>
+      <p>${deckCount} / ${DECK_SIZE} cards saved</p>
+    `;
+
+    container.appendChild(div);
+  });
+}
+
+// ==========================================
+// READY SYSTEM
+// ==========================================
+
+async function toggleReady() {
+  clearError();
+
+  try {
+    if (!currentRoomId) {
+      throw new Error("You are not in a room.");
+    }
+
+    if (getDeckCount() !== DECK_SIZE) {
+      throw new Error("Build and save your complete 30-card deck first.");
+    }
+
+    const button = getElement("practice-ready");
+    button.disabled = true;
+
+    const { data, error } = await supabase.rpc(
       "practice_set_ready",
       {
         p_room_id: currentRoomId,
@@ -1010,40 +1048,20 @@ async function saveDeckAndReady() {
       }
     );
 
-    if (readyError) throw readyError;
-
-    await refreshRoom();
-
-  } catch (error) {
-    showError(error.message || "Could not save your deck.");
-  }
-}
-
-// ==========================================
-// EDIT DECK
-// ==========================================
-
-async function editDeck() {
-  clearError();
-
-  try {
-    const { error } = await supabase.rpc(
-      "practice_set_ready",
-      {
-        p_room_id: currentRoomId,
-        p_ready: false
-      }
-    );
-
     if (error) throw error;
 
-    document.getElementById("practice-deck-panel")
-      .classList.remove("practice-hidden");
+    showMessage("You are ready!");
 
     await refreshRoom();
 
   } catch (error) {
-    showError(error.message);
+    showError(error.message || "Could not update ready status.");
+  } finally {
+    const button = getElement("practice-ready");
+
+    if (button) {
+      button.disabled = false;
+    }
   }
 }
 
@@ -1054,18 +1072,37 @@ async function editDeck() {
 async function startMatch() {
   clearError();
 
+  const button = getElement("practice-start");
+
+  button.disabled = true;
+  button.textContent = "STARTING...";
+
   try {
-    const { error } = await supabase.rpc(
+    if (!currentRoomId) {
+      throw new Error("You are not in a room.");
+    }
+
+    const { data, error } = await supabase.rpc(
       "practice_start_room",
-      { p_room_id: currentRoomId }
+      {
+        p_room_id: currentRoomId
+      }
     );
 
     if (error) throw error;
 
+    showMessage("Practice match started!");
+
     await refreshRoom();
+
+    // The room is now marked active.
+    // The actual battlefield and turn engine
+    // must be connected in the next development stage.
 
   } catch (error) {
     showError(error.message || "Could not start the match.");
+  } finally {
+    button.disabled = false;
   }
 }
 
@@ -1074,19 +1111,12 @@ async function startMatch() {
 // ==========================================
 
 async function copyRoomCode() {
-  if (!currentRoom?.code) return;
+  if (!currentRoomCode) return;
 
   try {
-    await navigator.clipboard.writeText(currentRoom.code);
-
-    const button = document.getElementById("practice-copy-code");
-    button.textContent = "COPIED!";
-
-    setTimeout(() => {
-      button.textContent = "COPY ROOM CODE";
-    }, 1500);
-
-  } catch {
+    await navigator.clipboard.writeText(currentRoomCode);
+    showMessage("Room code copied!");
+  } catch (error) {
     showError("Could not copy the room code. Select and copy it manually.");
   }
 }
@@ -1096,42 +1126,57 @@ async function copyRoomCode() {
 // ==========================================
 
 async function leaveRoom() {
-  if (!currentRoomId) return;
-
   clearError();
+
+  if (!currentRoomId) {
+    resetPracticeScreen();
+    return;
+  }
+
+  const button = getElement("practice-leave");
+  button.disabled = true;
 
   try {
     const { error } = await supabase.rpc(
       "practice_leave_room",
-      { p_room_id: currentRoomId }
+      {
+        p_room_id: currentRoomId
+      }
     );
 
     if (error) throw error;
 
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
-
-    currentRoomId = null;
-    currentRoom = null;
-    selectedDeck = {};
-    lastRoomSignature = "";
-
-    document.getElementById("practice-room")
-      .classList.add("practice-hidden");
-
-    document.getElementById("practice-started")
-      .classList.add("practice-hidden");
-
-    document.getElementById("practice-home")
-      .classList.remove("practice-hidden");
-
-    document.getElementById("practice-join-code").value = "";
+    stopRoomRefresh();
+    resetPracticeScreen();
 
   } catch (error) {
     showError(error.message || "Could not leave room.");
+  } finally {
+    button.disabled = false;
   }
+}
+
+function resetPracticeScreen() {
+  stopRoomRefresh();
+
+  currentRoomId = null;
+  currentRoomCode = null;
+  selectedDeck = {};
+
+  getElement("practice-room").style.display = "none";
+  getElement("practice-home").style.display = "block";
+
+  getElement("practice-code-input").value = "";
+  getElement("practice-room-code").textContent = "";
+
+  getElement("practice-card-grid").innerHTML = "";
+  getElement("practice-deck-count").textContent = "0 / 30";
+
+  getElement("practice-deck-status").textContent =
+    "Your deck has not been saved yet.";
+
+  clearError();
+  hideMessage();
 }
 
 // ==========================================
@@ -1139,12 +1184,21 @@ async function leaveRoom() {
 // ==========================================
 
 function initialisePracticeMode() {
+  if (practiceInitialised) return;
+
+  practiceInitialised = true;
+
   addPracticeStyles();
   createPracticeInterface();
+
+  console.log("BLAMMO PRACTICE MODE INITIALISED");
 }
 
 if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initialisePracticeMode);
+  document.addEventListener(
+    "DOMContentLoaded",
+    initialisePracticeMode
+  );
 } else {
   initialisePracticeMode();
 }
