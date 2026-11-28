@@ -1,3 +1,4 @@
+
 import { supabase } from "./supabase.js";
 
 // ==========================================
@@ -33,33 +34,13 @@ let playerCoins = 0;
 let openingPack = false;
 
 // ==========================================
-// HTML ESCAPING
-// ==========================================
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, character => {
-    const replacements = {
-      "&": "&amp;",
-      "<": "&lt;",
-      ">": "&gt;",
-      '"': "&quot;",
-      "'": "&#039;"
-    };
-
-    return replacements[character];
-  });
-}
-
-// ==========================================
-// BOOSTER PACK SHOP
+// BOOSTER SHOP DESIGN
 // ==========================================
 
 function addPackShop() {
   const homePage = document.getElementById("page-home");
 
-  if (!homePage || document.getElementById("pack-shop")) {
-    return;
-  }
+  if (!homePage || document.getElementById("pack-shop")) return;
 
   const styles = document.createElement("style");
 
@@ -370,12 +351,7 @@ function updateWalletDisplay() {
 async function loadWallet() {
   if (!currentUserId) return;
 
-  const coinElement = document.getElementById("wallet-coins");
   const button = document.getElementById("open-pack-button");
-
-  if (coinElement) {
-    coinElement.textContent = "Loading...";
-  }
 
   if (button) {
     button.disabled = true;
@@ -389,13 +365,11 @@ async function loadWallet() {
   if (error) {
     console.error("Wallet loading error:", error);
 
-    if (coinElement) {
-      coinElement.textContent = "--";
-    }
+    const message = document.getElementById("pack-error-message");
 
-    if (button) {
-      button.disabled = true;
-      button.textContent = "WALLET ERROR";
+    if (message) {
+      message.textContent =
+        "Could not load your wallet. Please refresh.";
     }
 
     return;
@@ -407,8 +381,22 @@ async function loadWallet() {
 }
 
 // ==========================================
-// PACK REWARDS
+// OPEN BOOSTER PACK
 // ==========================================
+
+function escapeHTML(value) {
+  return String(value ?? "").replace(/[&<>"']/g, character => {
+    const replacements = {
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#039;"
+    };
+
+    return replacements[character];
+  });
+}
 
 function displayPackRewards(cards) {
   const results = document.getElementById("pack-results");
@@ -442,16 +430,11 @@ function displayPackRewards(cards) {
   }).join("");
 
   results.classList.add("show");
-
   results.scrollIntoView({
     behavior: "smooth",
     block: "nearest"
   });
 }
-
-// ==========================================
-// OPEN PACK
-// ==========================================
 
 async function openPack() {
   if (openingPack || playerCoins < 100) return;
@@ -496,7 +479,7 @@ async function openPack() {
     errorMessage.textContent =
       error.message || "Could not open pack.";
 
-    // Reload the actual saved balance.
+    // Reload actual balance in case the server rejected the purchase.
     await loadWallet();
 
   } finally {
@@ -590,7 +573,6 @@ function showPage(pageName) {
 
 async function showDashboard(user) {
   if (!user) return;
-
   if (currentUserId === user.id) return;
 
   currentUserId = user.id;
@@ -949,7 +931,6 @@ cardSearch.addEventListener("input", renderCards);
 
 cardGrid.addEventListener("click", event => {
   const cardElement = event.target.closest("[data-card-id]");
-
   if (!cardElement) return;
 
   const card = allCards.find(
@@ -961,7 +942,6 @@ cardGrid.addEventListener("click", event => {
 
 collectionGrid.addEventListener("click", event => {
   const cardElement = event.target.closest("[data-card-id]");
-
   if (!cardElement) return;
 
   const card = allCards.find(
