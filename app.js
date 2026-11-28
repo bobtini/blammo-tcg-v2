@@ -1,3 +1,4 @@
+
 import { supabase } from "./supabase.js";
 
 // ==========================================
@@ -22,6 +23,8 @@ const cardSearch = document.getElementById("card-search");
 
 const cardModal = document.getElementById("card-modal");
 const modalContent = document.getElementById("modal-card-content");
+
+const openPackButton = document.getElementById("open-pack-button");
 
 let currentMode = "login";
 let currentUserId = null;
@@ -63,11 +66,10 @@ function updateWalletDisplay() {
     element.textContent = playerCoins;
   });
 
-  const button = document.getElementById("open-pack-button");
+  if (openPackButton && !openingPack) {
+    openPackButton.disabled = playerCoins < 100;
 
-  if (button && !openingPack) {
-    button.disabled = playerCoins < 100;
-    button.textContent = playerCoins >= 100
+    openPackButton.textContent = playerCoins >= 100
       ? "OPEN PACK · 100 🪙"
       : "NOT ENOUGH COINS";
   }
@@ -84,11 +86,9 @@ async function loadWallet() {
     element.textContent = "Loading...";
   });
 
-  const button = document.getElementById("open-pack-button");
-
-  if (button) {
-    button.disabled = true;
-    button.textContent = "LOADING...";
+  if (openPackButton) {
+    openPackButton.disabled = true;
+    openPackButton.textContent = "LOADING...";
   }
 
   const { data, error } = await supabase.rpc(
@@ -102,16 +102,14 @@ async function loadWallet() {
       element.textContent = "--";
     });
 
-    if (button) {
-      button.disabled = true;
-      button.textContent = "WALLET ERROR";
+    if (openPackButton) {
+      openPackButton.disabled = true;
+      openPackButton.textContent = "WALLET ERROR";
     }
 
     return;
   }
 
-  // The SQL function returns an integer.
-  // This also handles an object response if the function changes later.
   const balance = Number(
     typeof data === "object" && data !== null
       ? data.coins
@@ -128,302 +126,6 @@ async function loadWallet() {
 }
 
 // ==========================================
-// BOOSTER PACK SHOP
-// ==========================================
-
-function addPackShop() {
-  const homePage = document.getElementById("page-home");
-
-  if (!homePage || document.getElementById("pack-shop")) {
-    return;
-  }
-
-  const styles = document.createElement("style");
-
-  styles.textContent = `
-    .pack-shop {
-      margin-top: 30px;
-      padding: 28px;
-      border: 1px solid rgba(243,189,85,.25);
-      border-radius: 18px;
-      background: linear-gradient(135deg,#17233a,#101827);
-    }
-
-    .pack-shop-header {
-      display:flex;
-      justify-content:space-between;
-      align-items:center;
-      gap:15px;
-      flex-wrap:wrap;
-      margin-bottom:25px;
-    }
-
-    .pack-shop-header h2 {
-      margin:0;
-      color:#ffe09a;
-    }
-
-    .coin-display {
-      background:#080d19;
-      border:1px solid rgba(243,189,85,.4);
-      border-radius:30px;
-      padding:10px 18px;
-      color:#ffe09a;
-      font-weight:800;
-    }
-
-    .pack-shop-content {
-      display:flex;
-      align-items:center;
-      justify-content:center;
-      gap:35px;
-      flex-wrap:wrap;
-    }
-
-    .booster-pack {
-      width:155px;
-      height:215px;
-      border-radius:15px;
-      border:2px solid #f3bd55;
-      background:linear-gradient(145deg,#283b5d,#101827 65%,#f3bd55);
-      display:flex;
-      flex-direction:column;
-      align-items:center;
-      justify-content:center;
-      box-shadow:0 12px 35px #0008;
-      transition:transform .3s;
-      position:relative;
-      overflow:hidden;
-    }
-
-    .booster-pack:before {
-      content:"";
-      position:absolute;
-      width:250%;
-      height:35px;
-      background:#ffffff22;
-      transform:rotate(-35deg);
-      animation:packShine 3s linear infinite;
-    }
-
-    .booster-pack:hover {
-      transform:translateY(-8px) rotate(-2deg);
-    }
-
-    .booster-pack-symbol {
-      font-size:55px;
-      z-index:1;
-      color:#ffe09a;
-    }
-
-    .booster-pack-name {
-      font-weight:900;
-      letter-spacing:2px;
-      color:white;
-      z-index:1;
-      margin-top:12px;
-    }
-
-    .booster-pack-subtitle {
-      color:#ffe09a;
-      font-size:11px;
-      letter-spacing:2px;
-      z-index:1;
-      margin-top:5px;
-    }
-
-    @keyframes packShine {
-      from {left:-200%;top:0}
-      to {left:200%;top:100%}
-    }
-
-    .pack-shop-info {
-      max-width:260px;
-      text-align:center;
-    }
-
-    .pack-shop-info h3 {
-      color:#fff;
-      margin-bottom:8px;
-    }
-
-    .pack-shop-info p {
-      color:#8d9ab0;
-      line-height:1.6;
-    }
-
-    .open-pack-button {
-      border:0;
-      border-radius:9px;
-      padding:14px 25px;
-      background:linear-gradient(135deg,#ffe09a,#e9a934);
-      color:#101827;
-      font-weight:900;
-      letter-spacing:1px;
-      cursor:pointer;
-      transition:transform .2s,opacity .2s;
-    }
-
-    .open-pack-button:hover:not(:disabled) {
-      transform:scale(1.04);
-    }
-
-    .open-pack-button:disabled {
-      opacity:.45;
-      cursor:not-allowed;
-    }
-
-    .pack-error-message {
-      color:#ff6b72;
-      margin-top:12px;
-      text-align:center;
-      overflow-wrap:anywhere;
-    }
-
-    .pack-results {
-      margin-top:30px;
-      display:none;
-    }
-
-    .pack-results.show {
-      display:block;
-    }
-
-    .pack-results h3 {
-      text-align:center;
-      color:#ffe09a;
-      margin-bottom:20px;
-    }
-
-    .pack-rewards-grid {
-      display:grid;
-      grid-template-columns:repeat(auto-fit,minmax(125px,1fr));
-      gap:15px;
-    }
-
-    .pack-reward {
-      background:#080d19;
-      border:1px solid #ffffff20;
-      border-radius:12px;
-      padding:12px;
-      text-align:center;
-      opacity:0;
-      transform:translateY(15px) scale(.9);
-      animation:revealCard .45s ease forwards;
-    }
-
-    .pack-reward-art {
-      height:105px;
-      display:flex;
-      justify-content:center;
-      align-items:center;
-      border-radius:8px;
-      background:#17233a;
-      margin-bottom:10px;
-      overflow:hidden;
-    }
-
-    .pack-reward-art img {
-      width:100%;
-      height:100%;
-      object-fit:cover;
-    }
-
-    .pack-reward-art span {
-      font-size:35px;
-      color:#ffe09a;
-    }
-
-    .pack-reward strong {
-      display:block;
-      color:#fff;
-      font-size:13px;
-      margin-bottom:7px;
-    }
-
-    .pack-reward small {
-      color:#f3bd55;
-      font-weight:800;
-      text-transform:uppercase;
-    }
-
-    @keyframes revealCard {
-      to {
-        opacity:1;
-        transform:translateY(0) scale(1);
-      }
-    }
-
-    @media(max-width:520px) {
-      .pack-shop {padding:18px}
-      .pack-shop-content {gap:20px}
-      .booster-pack {width:125px;height:175px}
-    }
-  `;
-
-  document.head.appendChild(styles);
-
-  homePage.insertAdjacentHTML("beforeend", `
-    <section class="pack-shop" id="pack-shop">
-
-      <div class="pack-shop-header">
-        <div>
-          <h2>BOOSTER PACKS</h2>
-          <p class="muted">Expand your collection.</p>
-        </div>
-
-        <div class="coin-display">
-          🪙 <span data-wallet-coins>Loading...</span> COINS
-        </div>
-      </div>
-
-      <div class="pack-shop-content">
-
-        <div class="booster-pack">
-          <div class="booster-pack-symbol">✦</div>
-          <div class="booster-pack-name">BLAMMO</div>
-          <div class="booster-pack-subtitle">5 CARD PACK</div>
-        </div>
-
-        <div class="pack-shop-info">
-          <h3>THE STANDARD PACK</h3>
-
-          <p>
-            Five random cards. Discover Bodyguards,
-            Tools and powerful Bosses.
-          </p>
-
-          <p><strong>PRICE: 100 COINS</strong></p>
-
-          <button
-            class="open-pack-button"
-            id="open-pack-button"
-            disabled
-          >
-            LOADING...
-          </button>
-
-          <div
-            class="pack-error-message"
-            id="pack-error-message"
-          ></div>
-        </div>
-
-      </div>
-
-      <div class="pack-results" id="pack-results">
-        <h3>✦ YOUR NEW CARDS ✦</h3>
-        <div class="pack-rewards-grid" id="pack-rewards-grid"></div>
-      </div>
-
-    </section>
-  `);
-
-  document.getElementById("open-pack-button")
-    .addEventListener("click", openPack);
-}
-
-// ==========================================
 // DISPLAY PACK REWARDS
 // ==========================================
 
@@ -431,7 +133,10 @@ function displayPackRewards(cards) {
   const results = document.getElementById("pack-results");
   const grid = document.getElementById("pack-rewards-grid");
 
-  if (!results || !grid) return;
+  if (!results || !grid) {
+    console.error("Pack results elements are missing from index.html.");
+    return;
+  }
 
   grid.innerHTML = cards.map((card, index) => {
     const art = card.image_url
@@ -474,17 +179,24 @@ async function openPack() {
 
   openingPack = true;
 
-  const button = document.getElementById("open-pack-button");
   const errorMessage = document.getElementById("pack-error-message");
   const results = document.getElementById("pack-results");
+  const rewardsGrid = document.getElementById("pack-rewards-grid");
 
-  button.disabled = true;
-  button.textContent = "OPENING PACK...";
+  if (!errorMessage || !results || !rewardsGrid) {
+    console.error("Pack shop elements are missing from index.html.");
+    openingPack = false;
+    return;
+  }
+
+  if (openPackButton) {
+    openPackButton.disabled = true;
+    openPackButton.textContent = "OPENING PACK...";
+  }
 
   errorMessage.textContent = "";
   results.classList.remove("show");
-
-  document.getElementById("pack-rewards-grid").innerHTML = "";
+  rewardsGrid.innerHTML = "";
 
   try {
     const { data, error } = await supabase.rpc("open_card_pack");
@@ -518,7 +230,6 @@ async function openPack() {
     errorMessage.textContent =
       error.message || "Could not open pack.";
 
-    // Re-fetch the actual balance from Supabase.
     await loadWallet();
 
   } finally {
@@ -577,6 +288,8 @@ function showLogin() {
 
   document.getElementById("header-status").textContent =
     "PLAYER ARENA";
+
+  updateWalletDisplay();
 }
 
 function showPage(pageName) {
@@ -644,7 +357,6 @@ async function showDashboard(user) {
   authScreen.classList.add("hidden");
   dashboard.classList.remove("hidden");
 
-  addPackShop();
   showPage("home");
 
   await loadCards();
@@ -924,6 +636,14 @@ function renderCollection() {
 // ==========================================
 // EVENT LISTENERS
 // ==========================================
+
+// PACK BUTTON — CONNECT TO EXISTING HTML BUTTON
+
+if (openPackButton) {
+  openPackButton.addEventListener("click", openPack);
+} else {
+  console.error("Open Pack button not found. Check its ID in index.html.");
+}
 
 loginTab.addEventListener("click", () => {
   setMode("login");
