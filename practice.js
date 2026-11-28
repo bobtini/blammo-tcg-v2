@@ -55,7 +55,7 @@ function showError(message) {
 
   if (element) {
     element.textContent = message;
-    element.classList.remove("hidden");
+    element.classList.remove("practice-hidden");
   } else {
     alert(message);
   }
@@ -66,7 +66,7 @@ function clearError() {
 
   if (element) {
     element.textContent = "";
-    element.classList.add("hidden");
+    element.classList.add("practice-hidden");
   }
 }
 
@@ -82,7 +82,7 @@ async function getCurrentUser() {
 }
 
 // ==========================================
-// PRACTICE MODE STYLES
+// STYLES
 // ==========================================
 
 function addPracticeStyles() {
@@ -381,7 +381,7 @@ function addPracticeStyles() {
 }
 
 // ==========================================
-// CREATE PRACTICE INTERFACE
+// CREATE INTERFACE
 // ==========================================
 
 function createPracticeInterface() {
@@ -390,7 +390,6 @@ function createPracticeInterface() {
   const launch = document.createElement("button");
   launch.id = "practice-launch";
   launch.textContent = "⚔ PRACTICE MODE";
-  launch.addEventListener("click", openPractice);
 
   const overlay = document.createElement("div");
   overlay.id = "practice-overlay";
@@ -636,7 +635,7 @@ function closePractice() {
 }
 
 // ==========================================
-// LOAD ALL ACTIVE CARDS
+// LOAD ACTIVE CARDS
 // ==========================================
 
 async function loadPracticeCards() {
@@ -662,7 +661,7 @@ async function loadPracticeCards() {
 }
 
 // ==========================================
-// ROOM CREATION
+// CREATE ROOM
 // ==========================================
 
 async function createRoom() {
@@ -779,7 +778,7 @@ async function refreshRoom() {
 }
 
 // ==========================================
-// ROOM DISPLAY
+// ROOM STATUS
 // ==========================================
 
 function renderRoomStatus() {
@@ -845,9 +844,6 @@ function renderRoomStatus() {
     readyButton.disabled = getDeckCount() !== MAX_DECK_SIZE;
     readyButton.textContent = "SAVE DECK & READY UP";
   }
-
-  document.getElementById("practice-deck-panel")
-    .classList.toggle("practice-hidden", Boolean(ownPlayer?.ready));
 }
 
 // ==========================================
