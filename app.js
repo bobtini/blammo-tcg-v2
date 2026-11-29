@@ -75,10 +75,14 @@ function getRarityClass(rarity) {
 // WALLET DISPLAY
 // ==========================================
 
-function updateWalletDisplay() {
-  const coinElements = document.querySelectorAll(
-    "[data-wallet-coins], #wallet-coins, #coin-balance"
+function getCoinElements() {
+  return document.querySelectorAll(
+    "[data-wallet-coins], #wallet-coins, #coin-balance, #wallet-balance"
   );
+}
+
+function updateWalletDisplay() {
+  const coinElements = getCoinElements();
 
   coinElements.forEach(element => {
     element.textContent = playerCoins;
@@ -96,9 +100,7 @@ function updateWalletDisplay() {
 async function loadWallet() {
   if (!currentUserId) return;
 
-  const coinElements = document.querySelectorAll(
-    "[data-wallet-coins], #wallet-coins, #coin-balance"
-  );
+  const coinElements = getCoinElements();
 
   coinElements.forEach(element => {
     element.textContent = "Loading...";
@@ -136,6 +138,11 @@ async function loadWallet() {
 
   if (!Number.isFinite(balance)) {
     console.error("Unexpected wallet response:", data);
+
+    coinElements.forEach(element => {
+      element.textContent = "--";
+    });
+
     return;
   }
 
@@ -152,7 +159,12 @@ function resetPackAnimation() {
   const packArea = document.querySelector(".pack-art-area");
 
   if (pack) {
-    pack.classList.remove("opening", "opened", "pack-open-animation", "pack-opened");
+    pack.classList.remove(
+      "opening",
+      "opened",
+      "pack-open-animation",
+      "pack-opened"
+    );
 
     void pack.offsetWidth;
   }
