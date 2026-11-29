@@ -1,3 +1,4 @@
+
 import { supabase } from "./supabase.js";
 
 // ==========================================
@@ -312,7 +313,6 @@ async function displayPackRewards(cards) {
         data-reveal-index="${index}"
       >
         <div class="revealed-card-inner">
-
           <div class="revealed-card-top">
             <span>${escapeHTML(card.category)}</span>
             <span>${escapeHTML(card.card_code || "")}</span>
@@ -333,7 +333,6 @@ async function displayPackRewards(cards) {
           <div class="revealed-card-bottom">
             ${escapeHTML(powerText)}
           </div>
-
         </div>
       </div>
     `;
@@ -453,9 +452,7 @@ async function openPack() {
     }
 
     await playPackOpeningAnimation();
-
     await displayPackRewards(data.cards);
-
     await loadCollection();
 
   } catch (error) {
@@ -532,7 +529,24 @@ function showLogin() {
   updateWalletDisplay();
 }
 
+// ==========================================
+// PAGE NAVIGATION
+// ==========================================
+
 function showPage(pageName) {
+  const validPages = [
+    "home",
+    "cards",
+    "collection",
+    "packs",
+    "practice"
+  ];
+
+  if (!validPages.includes(pageName)) {
+    console.warn("Unknown dashboard page:", pageName);
+    return;
+  }
+
   document.querySelectorAll(".page").forEach(page => {
     page.classList.add("hidden");
   });
@@ -550,8 +564,21 @@ function showPage(pageName) {
     selectedPage.classList.remove("hidden");
   }
 
-  if (pageName === "cards") renderCards();
-  if (pageName === "collection") renderCollection();
+  if (pageName === "cards") {
+    renderCards();
+  }
+
+  if (pageName === "collection") {
+    renderCollection();
+  }
+
+  if (pageName === "practice") {
+    // Practice deck builder is initialised by practice-deck.js.
+    // Dispatching this event allows it to respond when opened.
+    document.dispatchEvent(
+      new CustomEvent("blammoPracticePageOpened")
+    );
+  }
 }
 
 // ==========================================
@@ -913,12 +940,14 @@ signupTab.addEventListener("click", () => {
   setMode("signup");
 });
 
+// Main navigation, including Practice Mode.
 document.querySelectorAll(".nav-button").forEach(button => {
   button.addEventListener("click", () => {
     showPage(button.dataset.page);
   });
 });
 
+// Dashboard shortcut buttons.
 document.querySelectorAll("[data-goto]").forEach(button => {
   button.addEventListener("click", () => {
     showPage(button.dataset.goto);
