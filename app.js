@@ -58,7 +58,7 @@ function escapeHTML(value) {
 }
 
 function getRarityClass(rarity) {
-  const value = String(rarity || "common").trim().toLowerCase();
+  const value = String(rarity || "common").toLowerCase();
 
   const allowed = [
     "common",
@@ -69,88 +69,6 @@ function getRarityClass(rarity) {
   ];
 
   return allowed.includes(value) ? value : "common";
-}
-
-function getRarityName(rarity) {
-  const value = getRarityClass(rarity);
-
-  return value.charAt(0).toUpperCase() + value.slice(1);
-}
-
-// ==========================================
-// FORCE RARITY STYLES
-// ==========================================
-
-function ensureRarityStyles() {
-  if (document.getElementById("blammo-rarity-styles")) return;
-
-  const style = document.createElement("style");
-
-  style.id = "blammo-rarity-styles";
-
-  style.textContent = `
-    .game-card .card-rarity,
-    .card-rarity {
-      display: inline-block !important;
-      position: relative !important;
-      visibility: visible !important;
-      opacity: 1 !important;
-      width: fit-content !important;
-      height: auto !important;
-      min-height: 0 !important;
-      max-width: 100% !important;
-      padding: 5px 12px !important;
-      margin: 8px auto !important;
-      border-radius: 30px !important;
-      font-size: 11px !important;
-      font-weight: 900 !important;
-      line-height: 1.4 !important;
-      letter-spacing: 1px !important;
-      text-transform: uppercase !important;
-      text-align: center !important;
-      border: 1px solid currentColor !important;
-      box-sizing: border-box !important;
-      z-index: 5 !important;
-    }
-
-    .game-card .rarity-common,
-    .rarity-common {
-      color: #b8c0cc !important;
-      background: rgba(184,192,204,0.16) !important;
-    }
-
-    .game-card .rarity-uncommon,
-    .rarity-uncommon {
-      color: #39d98a !important;
-      background: rgba(57,217,138,0.16) !important;
-    }
-
-    .game-card .rarity-rare,
-    .rarity-rare {
-      color: #45a5ff !important;
-      background: rgba(69,165,255,0.16) !important;
-    }
-
-    .game-card .rarity-epic,
-    .rarity-epic {
-      color: #c084fc !important;
-      background: rgba(192,132,252,0.18) !important;
-      box-shadow: 0 0 12px rgba(192,132,252,0.2) !important;
-    }
-
-    .game-card .rarity-legendary,
-    .rarity-legendary {
-      color: #ffd447 !important;
-      background: rgba(255,212,71,0.18) !important;
-      box-shadow: 0 0 14px rgba(255,212,71,0.25) !important;
-    }
-
-    .game-card .card-name {
-      margin-bottom: 3px;
-    }
-  `;
-
-  document.head.appendChild(style);
 }
 
 // ==========================================
@@ -234,12 +152,7 @@ function resetPackAnimation() {
   const packArea = document.querySelector(".pack-art-area");
 
   if (pack) {
-    pack.classList.remove(
-      "opening",
-      "opened",
-      "pack-open-animation",
-      "pack-opened"
-    );
+    pack.classList.remove("opening", "opened", "pack-open-animation", "pack-opened");
 
     void pack.offsetWidth;
   }
@@ -328,7 +241,7 @@ async function displayPackRewards(cards) {
           </div>
 
           <span class="rarity-label ${rarity}">
-            ${escapeHTML(getRarityName(card.rarity))}
+            ${escapeHTML(card.rarity || "Common")}
           </span>
 
           <div class="revealed-card-bottom">
@@ -361,7 +274,9 @@ async function displayPackRewards(cards) {
 
     card.classList.add("revealed");
 
-    const rarity = getRarityClass(cards[index]?.rarity);
+    const rarity = getRarityClass(
+      cards[index]?.rarity
+    );
 
     if (rarity === "legendary") {
       if (packMessage) {
@@ -667,19 +582,18 @@ function cardArt(card) {
   }
 
   const initial = escapeHTML(
-    String(card.name || "?").charAt(0).toUpperCase()
+    card.name.charAt(0).toUpperCase()
   );
 
   return `<span class="card-placeholder">${initial}</span>`;
 }
 
 function createCardHTML(card) {
-  ensureRarityStyles();
-
   const categoryClass = String(card.category || "").toLowerCase();
 
   const rarity = getRarityClass(card.rarity);
-  const rarityName = getRarityName(card.rarity);
+
+  const rarityName = rarity.charAt(0).toUpperCase() + rarity.slice(1);
 
   const powerText =
     card.category === "Boss"
@@ -707,12 +621,12 @@ function createCardHTML(card) {
 
       <div class="card-name">${escapeHTML(card.name)}</div>
 
-      <div class="card-rarity rarity-${rarity}">
+      <span class="card-rarity rarity-${rarity}">
         ${escapeHTML(rarityName)}
-      </div>
+      </span>
 
       <div class="card-bottom">
-        <span class="card-power">${escapeHTML(powerText)}</span>
+        <span class="card-power">${powerText}</span>
         <span class="card-code">${escapeHTML(card.card_code)}</span>
       </div>
     </article>
@@ -720,8 +634,6 @@ function createCardHTML(card) {
 }
 
 function renderCards() {
-  ensureRarityStyles();
-
   const searchTerm = cardSearch.value.trim().toLowerCase();
 
   const filteredCards = allCards.filter(card => {
@@ -762,8 +674,6 @@ function renderCards() {
 function openCardDetails(card) {
   if (!card) return;
 
-  ensureRarityStyles();
-
   const powerText =
     card.category === "Boss"
       ? `${card.boss_hp ?? 6} HP`
@@ -772,7 +682,7 @@ function openCardDetails(card) {
         : `${card.power ?? 0} power`;
 
   const rarity = getRarityClass(card.rarity);
-  const rarityName = getRarityName(card.rarity);
+  const rarityName = rarity.charAt(0).toUpperCase() + rarity.slice(1);
 
   const ability =
     card.ability && card.ability.toLowerCase() !== "none"
@@ -781,7 +691,7 @@ function openCardDetails(card) {
 
   const imageHTML = card.image_url
     ? `<img src="${escapeHTML(card.image_url)}" alt="${escapeHTML(card.name)}">`
-    : `<span>${escapeHTML(String(card.name || "?").charAt(0).toUpperCase())}</span>`;
+    : `<span>${escapeHTML(card.name.charAt(0).toUpperCase())}</span>`;
 
   modalContent.innerHTML = `
     <div class="eyebrow">${escapeHTML(card.category)}</div>
@@ -792,9 +702,9 @@ function openCardDetails(card) {
 
     <h2>${escapeHTML(card.name)}</h2>
 
-    <div class="card-rarity rarity-${rarity}">
+    <span class="card-rarity rarity-${rarity}">
       ${escapeHTML(rarityName)}
-    </div>
+    </span>
 
     <div class="modal-stats">
       <div>
@@ -869,8 +779,6 @@ async function loadCollection() {
 }
 
 function renderCollection() {
-  ensureRarityStyles();
-
   if (!ownedCards.length) {
     collectionGrid.innerHTML = `
       <div class="empty-state">
@@ -1120,8 +1028,6 @@ supabase.auth.onAuthStateChange((event, session) => {
 // ==========================================
 
 async function startApp() {
-  ensureRarityStyles();
-
   const { data, error } = await supabase.auth.getSession();
 
   if (error) {
@@ -1134,8 +1040,6 @@ async function startApp() {
     await showDashboard(data.session.user);
   } else {
     showLogin();
-
-    <script type="module" src="practice-mode.js"></script>
   }
 }
 
