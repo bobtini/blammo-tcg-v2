@@ -136,7 +136,6 @@
         <button class="nav-button" data-page="cards">CARD LIBRARY</button>
         <button class="nav-button" data-page="collection">MY COLLECTION</button>
         <button class="nav-button pack-nav-button" data-page="packs">✦ PACKS</button>
-        <button class="nav-button" data-page="practice">⚔ PRACTICE MODE</button>
       </nav>
 
       <!-- OVERVIEW PAGE -->
@@ -157,10 +156,6 @@
 
               <button class="secondary-button small-button" data-goto="packs">
                 OPEN PACKS
-              </button>
-
-              <button class="secondary-button small-button" data-goto="practice">
-                PRACTICE BATTLE
               </button>
             </div>
           </div>
@@ -349,6 +344,7 @@
               Ready to discover your cards?
             </div>
 
+            <!-- ERROR MESSAGE USED BY app.js -->
             <div
               id="pack-error-message"
               class="message"
@@ -411,6 +407,7 @@
             </p>
           </div>
 
+          <!-- ID EXPECTED BY app.js -->
           <div id="pack-rewards-grid" class="revealed-cards"></div>
 
           <button
@@ -429,15 +426,6 @@
 
       </div>
 
-      <!-- PRACTICE MODE PAGE -->
-      <div id="page-practice" class="page hidden">
-        <div id="practice-deck-builder">
-          <div class="loading-message">
-            Loading Practice Mode...
-          </div>
-        </div>
-      </div>
-
     </section>
   </main>
 
@@ -452,15 +440,9 @@
   </div>
 
   <footer>
-    BLAMMO TCG <span>•</span> VERSION 2.2
+    BLAMMO TCG <span>•</span> VERSION 2.1
   </footer>
 
-  <!-- MAIN WEBSITE -->
   <script type="module" src="app.js"></script>
-
-  <!-- PRACTICE MODE -->
-  <script type="module" src="practice-deck.js"></script>
-  <script type="module" src="practice-battle.js"></script>
-
 </body>
 </html>
