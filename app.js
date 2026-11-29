@@ -1134,6 +1134,8 @@ async function startApp() {
     await showDashboard(data.session.user);
   } else {
     showLogin();
+
+    <script type="module" src="practice-mode.js"></script>
   }
 }
 
