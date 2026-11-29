@@ -1,236 +1,415 @@
 
+// ==========================================
+// BLAMMO TCG
+// PRACTICE MODE - BATTLE SCREEN
+// File: practice-battle.js
+// ==========================================
+
 import { supabase } from "./supabase.js";
-import { startPracticeMatchmaking } from "./practice-matchmaking.js";
 
-let currentMatch = null;
 let currentUser = null;
+let currentMatch = null;
+let currentCards = [];
+let refreshInterval = null;
+let loading = false;
 
-const battleStyles = `
-#practice-battle-screen {
-    position: fixed;
-    inset: 0;
-    z-index: 9999;
-    background: #080e1c;
-    color: #fff;
-    overflow-y: auto;
-    font-family: Arial, sans-serif;
-    padding: 22px;
-    box-sizing: border-box;
+// ==========================================
+// HELPERS
+// ==========================================
+
+function escapeHTML(value) {
+    return String(value ?? "").replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#039;"
+    })[char]);
 }
 
-#practice-battle-screen * {
-    box-sizing: border-box;
-}
+function getSavedMatch() {
+    try {
+        const saved = sessionStorage.getItem("blammo_practice_match");
 
-.battle-topbar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 12px;
-    border-bottom: 1px solid #29334b;
-    padding-bottom: 16px;
-    margin-bottom: 20px;
-}
+        if (!saved) return null;
 
-.battle-logo {
-    color: #f5c451;
-    font-size: 25px;
-    font-weight: 900;
-    letter-spacing: 2px;
-}
+        const parsed = JSON.parse(saved);
 
-.battle-exit {
-    background: #263149;
-    color: white;
-    border: 1px solid #485674;
-    border-radius: 8px;
-    padding: 10px 16px;
-    cursor: pointer;
-}
-
-.battle-status {
-    text-align: center;
-    color: #f5c451;
-    font-weight: bold;
-    margin-bottom: 20px;
-    font-size: 17px;
-}
-
-.battle-player {
-    background: #111b30;
-    border: 1px solid #34415d;
-    border-radius: 14px;
-    padding: 18px;
-    margin-bottom: 18px;
-}
-
-.battle-player-heading {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-bottom: 15px;
-}
-
-.battle-player-heading h2 {
-    margin: 0;
-    font-size: 19px;
-}
-
-.battle-hp {
-    color: #ff7777;
-    font-weight: bold;
-    font-size: 18px;
-}
-
-.battle-boss {
-    min-height: 110px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-direction: column;
-    background: linear-gradient(135deg, #25324d, #172238);
-    border: 1px solid #f5c451;
-    border-radius: 12px;
-    padding: 18px;
-    text-align: center;
-}
-
-.battle-boss-name {
-    font-size: 21px;
-    font-weight: bold;
-}
-
-.battle-section-title {
-    color: #f5c451;
-    font-size: 13px;
-    font-weight: bold;
-    letter-spacing: 1px;
-    margin: 20px 0 10px;
-}
-
-.battle-field {
-    min-height: 115px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    border: 1px dashed #465574;
-    border-radius: 10px;
-    padding: 12px;
-}
-
-.battle-empty {
-    color: #7f8ba5;
-    font-size: 13px;
-}
-
-.battle-card {
-    width: 125px;
-    min-height: 145px;
-    background: linear-gradient(160deg, #293956, #121d32);
-    border: 1px solid #d5ad4a;
-    border-radius: 10px;
-    padding: 12px 8px;
-    text-align: center;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    gap: 8px;
-}
-
-.battle-card-name {
-    font-weight: bold;
-    font-size: 13px;
-}
-
-.battle-card-power {
-    color: #f5c451;
-    font-size: 19px;
-    font-weight: bold;
-}
-
-.battle-card-level {
-    color: #aab6cd;
-    font-size: 12px;
-}
-
-.battle-hand {
-    display: flex;
-    gap: 12px;
-    overflow-x: auto;
-    padding: 12px 2px 18px;
-    min-height: 175px;
-}
-
-.battle-hand .battle-card {
-    flex: 0 0 125px;
-}
-
-.battle-controls {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 12px;
-    margin: 20px 0;
-}
-
-.battle-button {
-    background: linear-gradient(135deg, #f5c451, #d99a25);
-    color: #111827;
-    border: none;
-    border-radius: 9px;
-    padding: 13px 22px;
-    font-weight: bold;
-    cursor: pointer;
-}
-
-.battle-button.secondary {
-    background: #263149;
-    color: white;
-    border: 1px solid #485674;
-}
-
-.battle-button:disabled {
-    opacity: .45;
-    cursor: not-allowed;
-}
-
-.battle-info {
-    background: #111b30;
-    border: 1px solid #34415d;
-    border-radius: 10px;
-    padding: 15px;
-    text-align: center;
-    color: #aab6cd;
-    margin-top: 15px;
-}
-
-@media (max-width: 600px) {
-    #practice-battle-screen {
-        padding: 12px;
-    }
-
-    .battle-card {
-        width: 110px;
-    }
-
-    .battle-hand .battle-card {
-        flex-basis: 110px;
+        return parsed.match_id ? parsed : null;
+    } catch {
+        return null;
     }
 }
-`;
+
+function getPlayerNumber() {
+    if (!currentMatch || !currentUser) return null;
+
+    return currentMatch.player_one === currentUser.id
+        ? "one"
+        : "two";
+}
+
+function getOwnDeck() {
+    return currentMatch?.your_deck || [];
+}
+
+function getCardById(id) {
+    return currentCards.find(card => card.id === id);
+}
+
+function getBoss() {
+    return getOwnDeck()
+        .map(id => getCardById(id))
+        .find(card => card?.category === "Boss");
+}
+
+function getOwnCards() {
+    return getOwnDeck()
+        .map(id => getCardById(id))
+        .filter(card => card && card.category !== "Boss");
+}
+
+function getGameState() {
+    return currentMatch?.game_state || {};
+}
+
+function getOwnState() {
+    const number = getPlayerNumber();
+
+    if (!number) return {};
+
+    return {
+        hp: getGameState()[`player_${number}_hp`] ?? 6,
+        field: getGameState()[`player_${number}_field`] ?? [],
+        hand: getGameState()[`player_${number}_hand`] ?? [],
+        deck: getGameState()[`player_${number}_deck`] ?? [],
+        void: getGameState()[`player_${number}_void`] ?? []
+    };
+}
+
+function getOpponentState() {
+    const number = getPlayerNumber() === "one" ? "two" : "one";
+
+    return {
+        hp: getGameState()[`player_${number}_hp`] ?? 6,
+        field: getGameState()[`player_${number}_field`] ?? [],
+        hand: getGameState()[`player_${number}_hand`] ?? [],
+        deck: getGameState()[`player_${number}_deck`] ?? [],
+        void: getGameState()[`player_${number}_void`] ?? []
+    };
+}
+
+function getCardFromState(card) {
+    if (typeof card === "string") {
+        return getCardById(card);
+    }
+
+    if (card && typeof card === "object") {
+        return card;
+    }
+
+    return null;
+}
+
+function renderBattleCard(card) {
+    const data = getCardFromState(card);
+
+    if (!data) {
+        return `
+            <div class="battle-card">
+                <div class="battle-card-name">Unknown card</div>
+            </div>
+        `;
+    }
+
+    return `
+        <div class="battle-card">
+            <div class="battle-card-name">
+                ${escapeHTML(data.name)}
+            </div>
+
+            <div class="battle-card-power">
+                ${Number(data.power || 0)} POWER
+            </div>
+
+            <div class="battle-card-level">
+                LEVEL ${Number(data.level || 0)}
+            </div>
+
+            <div class="battle-card-ability">
+                ${escapeHTML(data.ability || "No ability")}
+            </div>
+        </div>
+    `;
+}
+
+// ==========================================
+// BATTLE SCREEN STYLES
+// ==========================================
 
 function addBattleStyles() {
     if (document.getElementById("blammo-battle-styles")) return;
 
     const style = document.createElement("style");
+
     style.id = "blammo-battle-styles";
-    style.textContent = battleStyles;
+
+    style.textContent = `
+        #practice-battle-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 99999;
+            display: none;
+            overflow-y: auto;
+            padding: 20px;
+            background: #080e1c;
+            color: white;
+            font-family: Arial, sans-serif;
+        }
+
+        #practice-battle-screen * {
+            box-sizing: border-box;
+        }
+
+        .battle-container {
+            max-width: 1250px;
+            margin: auto;
+        }
+
+        .battle-topbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            padding-bottom: 18px;
+            border-bottom: 1px solid #293650;
+        }
+
+        .battle-logo {
+            color: #e8bd62;
+            font-size: 27px;
+            font-weight: 900;
+            letter-spacing: 2px;
+        }
+
+        .battle-exit {
+            background: #263149;
+            color: white;
+            border: 1px solid #485674;
+            border-radius: 8px;
+            padding: 11px 16px;
+            cursor: pointer;
+        }
+
+        .battle-heading {
+            text-align: center;
+            margin: 20px 0;
+        }
+
+        .battle-heading h1 {
+            color: #e8bd62;
+            margin: 0 0 7px;
+            font-size: 26px;
+        }
+
+        .battle-heading p {
+            color: #a9adbb;
+            margin: 0;
+        }
+
+        .battle-status {
+            text-align: center;
+            padding: 12px;
+            margin-bottom: 18px;
+            border: 1px solid #34425c;
+            border-radius: 10px;
+            background: #111a29;
+            color: #e8bd62;
+        }
+
+        .battle-player {
+            padding: 18px;
+            margin-bottom: 18px;
+            background: #111a29;
+            border: 1px solid #34425c;
+            border-radius: 14px;
+        }
+
+        .battle-player-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 14px;
+        }
+
+        .battle-player-heading h2 {
+            margin: 0;
+            font-size: 19px;
+        }
+
+        .battle-hp {
+            color: #ff7777;
+            font-weight: bold;
+            font-size: 18px;
+        }
+
+        .battle-section-title {
+            color: #e8bd62;
+            font-size: 12px;
+            font-weight: bold;
+            letter-spacing: 1px;
+            margin: 16px 0 10px;
+        }
+
+        .battle-boss {
+            min-height: 120px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            background: linear-gradient(135deg, #293956, #141e32);
+            border: 1px solid #e8bd62;
+            border-radius: 12px;
+            padding: 15px;
+        }
+
+        .battle-boss-name {
+            font-size: 21px;
+            font-weight: bold;
+            margin: 5px 0;
+        }
+
+        .battle-boss-hp {
+            color: #ff7777;
+            font-weight: bold;
+        }
+
+        .battle-field {
+            min-height: 150px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            padding: 15px;
+            background: #0c1421;
+            border: 1px dashed #465574;
+            border-radius: 10px;
+        }
+
+        .battle-card {
+            width: 140px;
+            min-height: 155px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 8px;
+            text-align: center;
+            background: linear-gradient(160deg, #293956, #121d32);
+            border: 1px solid #d5ad4a;
+            border-radius: 10px;
+        }
+
+        .battle-card-name {
+            font-size: 14px;
+            font-weight: bold;
+        }
+
+        .battle-card-power {
+            color: #e8bd62;
+            font-size: 19px;
+            font-weight: bold;
+        }
+
+        .battle-card-level {
+            color: #a9adbb;
+            font-size: 12px;
+        }
+
+        .battle-card-ability {
+            color: #b7c1d5;
+            font-size: 10px;
+        }
+
+        .battle-empty {
+            color: #77849c;
+            font-size: 13px;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .battle-hand {
+            display: flex;
+            gap: 12px;
+            overflow-x: auto;
+            padding: 12px 2px;
+        }
+
+        .battle-info-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 15px;
+        }
+
+        .battle-info-box {
+            padding: 13px;
+            background: #17243a;
+            border: 1px solid #34425c;
+            border-radius: 9px;
+            text-align: center;
+        }
+
+        .battle-info-box span {
+            display: block;
+            color: #a9adbb;
+            font-size: 11px;
+            margin-bottom: 5px;
+        }
+
+        .battle-info-box strong {
+            color: #e8bd62;
+            font-size: 20px;
+        }
+
+        .battle-message {
+            padding: 14px;
+            margin-top: 15px;
+            background: #17243a;
+            border: 1px solid #34425c;
+            border-radius: 9px;
+            text-align: center;
+            color: #b7c1d5;
+        }
+
+        .battle-error {
+            color: #ff9292;
+        }
+
+        @media(max-width: 600px) {
+            #practice-battle-screen {
+                padding: 10px;
+            }
+
+            .battle-card {
+                width: 115px;
+            }
+
+            .battle-info-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+    `;
+
     document.head.appendChild(style);
 }
+
+// ==========================================
+// CREATE SCREEN
+// ==========================================
 
 function createBattleScreen() {
     let screen = document.getElementById("practice-battle-screen");
@@ -239,256 +418,328 @@ function createBattleScreen() {
 
     screen = document.createElement("div");
     screen.id = "practice-battle-screen";
-    screen.style.display = "none";
 
     document.body.appendChild(screen);
 
     return screen;
 }
 
-function safeText(value) {
-    return String(value ?? "").replace(/[&<>"']/g, character => ({
-        "&": "&amp;",
-        "<": "&lt;",
-        ">": "&gt;",
-        '"': "&quot;",
-        "'": "&#039;"
-    })[character]);
+// ==========================================
+// LOAD CARD INFORMATION
+// ==========================================
+
+async function loadCards() {
+    const { data, error } = await supabase
+        .from("cards")
+        .select(`
+            id,
+            card_code,
+            name,
+            category,
+            power,
+            level,
+            ability,
+            ability_type,
+            boss_hp,
+            rarity,
+            image_url
+        `)
+        .eq("is_active", true);
+
+    if (error) {
+        throw new Error(error.message);
+    }
+
+    currentCards = data || [];
 }
 
-function getCardName(card) {
-    return card?.name || card?.card_name || "Unknown card";
+// ==========================================
+// LOAD MATCH
+// ==========================================
+
+async function loadMatch(matchId) {
+    const { data, error } = await supabase.rpc(
+        "get_practice_match",
+        {
+            p_match_id: matchId
+        }
+    );
+
+    if (error) {
+        throw new Error(error.message);
+    }
+
+    if (!data) {
+        throw new Error("The match could not be found.");
+    }
+
+    if (data.status !== "active") {
+        throw new Error("This practice match is no longer active.");
+    }
+
+    currentMatch = data;
+
+    await loadCards();
+
+    renderBattle();
 }
 
-function renderCard(card) {
-    const name = safeText(getCardName(card));
-    const power = Number(card?.power || 0);
-    const level = Number(card?.level || 0);
+// ==========================================
+// RENDER BATTLE
+// ==========================================
 
+function renderBoss(boss, hp, title) {
     return `
-        <div class="battle-card">
-            <div class="battle-card-name">${name}</div>
-            <div class="battle-card-power">${power} POWER</div>
-            <div class="battle-card-level">LEVEL ${level}</div>
+        <div class="battle-section-title">${title}</div>
+
+        <div class="battle-boss">
+            <div class="battle-boss-name">
+                ${escapeHTML(boss?.name || "Boss")}
+            </div>
+
+            <div class="battle-boss-hp">
+                ❤️ ${Number(hp)} / 6 HP
+            </div>
+
+            <div class="battle-card-level">
+                ${escapeHTML(boss?.rarity || "Boss")}
+            </div>
         </div>
     `;
 }
 
 function renderField(cards) {
     if (!Array.isArray(cards) || cards.length === 0) {
-        return `<div class="battle-empty">No Bodyguards on the battlefield</div>`;
+        return `
+            <div class="battle-empty">
+                No Bodyguards on the battlefield
+            </div>
+        `;
     }
 
-    return cards.map(renderCard).join("");
+    return cards.map(renderBattleCard).join("");
 }
 
 function renderHand(cards) {
     if (!Array.isArray(cards) || cards.length === 0) {
-        return `<div class="battle-empty">Your starting hand will appear here when the game engine is connected.</div>`;
+        return `
+            <div class="battle-empty">
+                Your starting hand has not been initialised yet.
+            </div>
+        `;
     }
 
-    return cards.map(renderCard).join("");
+    return cards.map(renderBattleCard).join("");
 }
 
-function getPlayerState(state, playerNumber) {
-    return {
-        hp: state?.[`player_${playerNumber}_hp`] ?? 6,
-        field: state?.[`player_${playerNumber}_field`] ?? [],
-        hand: state?.[`player_${playerNumber}_hand`] ?? [],
-        deck: state?.[`player_${playerNumber}_deck`] ?? [],
-        void: state?.[`player_${playerNumber}_void`] ?? []
-    };
-}
-
-function renderBattle(match) {
+function renderBattle() {
     const screen = createBattleScreen();
-    const state = match.game_state || {};
 
-    const playerOne = getPlayerState(state, "one");
-    const playerTwo = getPlayerState(state, "two");
+    const ownState = getOwnState();
+    const opponentState = getOpponentState();
+    const ownBoss = getBoss();
 
-    const isPlayerOne = match.player_one === currentUser?.id;
-
-    const ownState = isPlayerOne ? playerOne : playerTwo;
-    const opponentState = isPlayerOne ? playerTwo : playerOne;
-
-    const opponentName =
-        match.opponent_username || "Opponent";
+    const opponentName = currentMatch.opponent || "Opponent";
 
     screen.innerHTML = `
-        <div class="battle-topbar">
-            <div class="battle-logo">BLAMMO TCG</div>
-            <button class="battle-exit" id="battle-exit-button">
-                Leave Battle
-            </button>
-        </div>
+        <div class="battle-container">
 
-        <div class="battle-status">
-            PRACTICE BATTLE
-        </div>
+            <div class="battle-topbar">
+                <div class="battle-logo">BLAMMO TCG</div>
 
-        <section class="battle-player">
-            <div class="battle-player-heading">
-                <h2>${safeText(opponentName)}</h2>
-                <div class="battle-hp">
-                    ❤️ ${opponentState.hp} / 6 HP
+                <button class="battle-exit" id="battle-exit">
+                    EXIT BATTLE
+                </button>
+            </div>
+
+            <div class="battle-heading">
+                <h1>PRACTICE BATTLE</h1>
+                <p>Build your strategy. Defeat the opposing Boss.</p>
+            </div>
+
+            <div class="battle-status">
+                ${currentMatch.status === "active"
+                    ? "MATCH FOUND"
+                    : "MATCH FINISHED"}
+            </div>
+
+            <section class="battle-player">
+
+                <div class="battle-player-heading">
+                    <h2>${escapeHTML(opponentName)}</h2>
+
+                    <div class="battle-hp">
+                        ❤️ ${opponentState.hp} / 6 HP
+                    </div>
                 </div>
-            </div>
 
-            <div class="battle-boss">
-                <div class="battle-section-title">OPPONENT'S BOSS</div>
-                <div class="battle-boss-name">BOSS</div>
-            </div>
+                ${renderBoss(null, opponentState.hp, "OPPONENT'S BOSS")}
 
-            <div class="battle-section-title">
-                OPPONENT'S BODYGUARDS
-            </div>
-
-            <div class="battle-field">
-                ${renderField(opponentState.field)}
-            </div>
-        </section>
-
-        <section class="battle-player">
-            <div class="battle-player-heading">
-                <h2>You</h2>
-                <div class="battle-hp">
-                    ❤️ ${ownState.hp} / 6 HP
+                <div class="battle-section-title">
+                    OPPONENT'S BODYGUARDS
                 </div>
+
+                <div class="battle-field">
+                    ${renderField(opponentState.field)}
+                </div>
+
+            </section>
+
+            <section class="battle-player">
+
+                <div class="battle-player-heading">
+                    <h2>You</h2>
+
+                    <div class="battle-hp">
+                        ❤️ ${ownState.hp} / 6 HP
+                    </div>
+                </div>
+
+                ${renderBoss(ownBoss, ownState.hp, "YOUR BOSS")}
+
+                <div class="battle-section-title">
+                    YOUR BODYGUARDS
+                </div>
+
+                <div class="battle-field">
+                    ${renderField(ownState.field)}
+                </div>
+
+            </section>
+
+            <section class="battle-player">
+
+                <div class="battle-section-title">
+                    YOUR HAND
+                </div>
+
+                <div class="battle-hand">
+                    ${renderHand(ownState.hand)}
+                </div>
+
+                <div class="battle-info-grid">
+
+                    <div class="battle-info-box">
+                        <span>CARDS IN DECK</span>
+                        <strong>${ownState.deck.length}</strong>
+                    </div>
+
+                    <div class="battle-info-box">
+                        <span>CARDS IN VOID</span>
+                        <strong>${ownState.void.length}</strong>
+                    </div>
+
+                    <div class="battle-info-box">
+                        <span>TURN</span>
+                        <strong>${Number(getGameState().turn || 1)}</strong>
+                    </div>
+
+                </div>
+
+            </section>
+
+            <div class="battle-message" id="battle-message">
+                Waiting for the battle engine to initialise this match.
             </div>
 
-            <div class="battle-boss">
-                <div class="battle-section-title">YOUR BOSS</div>
-                <div class="battle-boss-name">BOSS</div>
-            </div>
-
-            <div class="battle-section-title">
-                YOUR BODYGUARDS
-            </div>
-
-            <div class="battle-field">
-                ${renderField(ownState.field)}
-            </div>
-        </section>
-
-        <div class="battle-info">
-            <strong>YOUR HAND</strong>
-            <div class="battle-hand">
-                ${renderHand(ownState.hand)}
-            </div>
-        </div>
-
-        <div class="battle-controls">
-            <button class="battle-button" disabled>
-                🎲 Roll Dice
-            </button>
-
-            <button class="battle-button" disabled>
-                Play Card
-            </button>
-
-            <button class="battle-button secondary" disabled>
-                End Turn
-            </button>
-        </div>
-
-        <div class="battle-info">
-            <div><strong>Deck:</strong> ${ownState.deck.length} cards</div>
-            <div><strong>Void:</strong> ${ownState.void.length} cards</div>
-            <p>Battle controls will activate when the game engine is connected.</p>
         </div>
     `;
 
     screen.style.display = "block";
 
-    document.getElementById("battle-exit-button")
-        ?.addEventListener("click", leaveBattle);
+    document.getElementById("battle-exit")
+        ?.addEventListener("click", closeBattle);
 }
 
-async function loadPracticeBattle(matchId) {
+// ==========================================
+// REFRESH MATCH
+// ==========================================
+
+async function refreshMatch() {
+    if (!currentMatch || loading) return;
+
+    loading = true;
+
     try {
-        if (!currentUser) {
-            const { data } = await supabase.auth.getUser();
-            currentUser = data.user;
+        const { data, error } = await supabase.rpc(
+            "get_practice_match",
+            {
+                p_match_id: currentMatch.match_id
+            }
+        );
+
+        if (error) throw error;
+
+        if (data) {
+            currentMatch = data;
+            renderBattle();
         }
+    } catch (error) {
+        console.error("Battle refresh error:", error);
+    } finally {
+        loading = false;
+    }
+}
+
+// ==========================================
+// OPEN BATTLE
+// ==========================================
+
+export async function openPracticeBattle(matchId) {
+    if (!matchId) {
+        alert("No practice match ID was provided.");
+        return;
+    }
+
+    try {
+        addBattleStyles();
+        createBattleScreen();
+
+        const { data, error } = await supabase.auth.getUser();
+
+        if (error) throw error;
+
+        currentUser = data.user;
 
         if (!currentUser) {
             throw new Error("You must be logged in.");
         }
 
-        const { data, error } = await supabase.rpc(
-            "get_practice_match",
-            { p_match_id: matchId }
-        );
+        await loadMatch(matchId);
 
-        if (error) throw error;
-
-        if (!data) {
-            throw new Error("Match could not be found.");
+        if (refreshInterval) {
+            clearInterval(refreshInterval);
         }
 
-        // Supports either a direct match object or a wrapped result.
-        currentMatch = data.match || data;
+        refreshInterval = setInterval(refreshMatch, 4000);
 
-        if (!currentMatch.game_state) {
-            currentMatch.game_state = {};
-        }
-
-        if (currentMatch.status !== "active") {
-            throw new Error("This match is no longer active.");
-        }
-
-        renderBattle(currentMatch);
     } catch (error) {
-        console.error("Could not load practice battle:", error);
-        alert(error.message || "Could not load the battle.");
+        console.error("Practice battle error:", error);
+
+        alert(error.message || "Could not open practice battle.");
     }
 }
 
-async function leaveBattle() {
-    const confirmed = confirm(
-        "Are you sure you want to leave this battle?"
-    );
+// ==========================================
+// CLOSE BATTLE
+// ==========================================
 
-    if (!confirmed) return;
-
+function closeBattle() {
     const screen = document.getElementById("practice-battle-screen");
 
     if (screen) {
         screen.style.display = "none";
     }
 
-    currentMatch = null;
-    sessionStorage.removeItem("blammo_practice_match");
-}
-
-export async function openPracticeBattle(matchId) {
-    if (!matchId) {
-        alert("No practice match was found.");
-        return;
-    }
-
-    addBattleStyles();
-    createBattleScreen();
-
-    await loadPracticeBattle(matchId);
-}
-
-async function initialisePracticeBattle() {
-    addBattleStyles();
-    createBattleScreen();
-
-    const { data } = await supabase.auth.getUser();
-    currentUser = data.user;
-
-    const savedMatchId = sessionStorage.getItem(
-        "blammo_practice_match"
-    );
-
-    if (savedMatchId) {
-        await openPracticeBattle(savedMatchId);
+    if (refreshInterval) {
+        clearInterval(refreshInterval);
+        refreshInterval = null;
     }
 }
+
+// ==========================================
+// MATCH FOUND EVENT
+// ==========================================
 
 window.addEventListener("blammoPracticeMatchFound", async event => {
     const matchId = event.detail?.match_id;
@@ -498,4 +749,34 @@ window.addEventListener("blammoPracticeMatchFound", async event => {
     }
 });
 
-document.addEventListener("DOMContentLoaded", initialisePracticeBattle);
+// ==========================================
+// INITIALISE
+// ==========================================
+
+async function initialiseBattle() {
+    addBattleStyles();
+    createBattleScreen();
+
+    const { data } = await supabase.auth.getUser();
+
+    currentUser = data.user;
+
+    const savedMatch = getSavedMatch();
+
+    if (savedMatch?.match_id) {
+        await openPracticeBattle(savedMatch.match_id);
+    }
+}
+
+if (document.readyState === "loading") {
+    document.addEventListener(
+        "DOMContentLoaded",
+        initialiseBattle
+    );
+} else {
+    initialiseBattle();
+}
+
+// ==========================================
+// END OF PRACTICE BATTLE
+// ==========================================
